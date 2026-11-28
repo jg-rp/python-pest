@@ -22,22 +22,22 @@ if TYPE_CHECKING:
 
 class Parse:
     __slots__ = (
-        "_trivia",
         "_suppress_failures",
+        "_trivia",
         "atomic_depth",
         "furthest_expected",
         "furthest_pos",
         "furthest_stack",
         "furthest_unexpected",
-        "pos",
-        "pos_history",
-        "rule_stack",
-        "rule_stack_history",
-        "stack",
-        "stack_history",
         "neg_pred_depth",
+        "pos_history",
+        "pos",
+        "rule_stack_history",
+        "rule_stack",
         "rules",
         "source",
+        "stack_history",
+        "stack",
         "tags",
     )
 
@@ -99,33 +99,6 @@ class Parse:
             return self.stack[:]
         return self.stack[slice(start, end)]
 
-    @contextmanager
-    def atomic_checkpoint(self, rule: Rule) -> Generator[Parse, None, None]:
-        depth = self.atomic_depth
-        self.rule_stack.append(rule)
-        yield self
-        self.rule_stack.pop()
-        self.atomic_depth = depth
-
-    @contextmanager
-    def rule(self, rule: Rule) -> Generator[Parse, None, None]:
-        self.rule_stack.append(rule)
-        yield self
-        self.rule_stack.pop()
-
-    @contextmanager
-    def suppress_failures(self) -> Generator[Parse, None, None]:
-        self._suppress_failures = True
-        yield self
-        self._suppress_failures = False
-
-    @contextmanager
-    def tag(self, tag_: str) -> Generator[Parse, None, None]:
-        self.tags.append(tag_)
-        yield self
-        if self.tags:
-            self.tags.pop()
-
     def fail(
         self,
         label: str,
@@ -151,6 +124,7 @@ class Parse:
             else:
                 self.furthest_expected = {rule_name: [label]}
                 self.furthest_unexpected = {}
+
         elif pos == self.furthest_pos:
             target = (
                 self.furthest_unexpected if is_neg_context else self.furthest_expected
@@ -161,9 +135,17 @@ class Parse:
             else:
                 target[rule_name] = [label]
 
+    @contextmanager
+    def tag(self, tag_: str) -> Generator[Parse, None, None]:
+        self.tags.append(tag_)
+        yield self
+        if self.tags:
+            self.tags.pop()
+
     def parse_rule(self, rule: Rule, pairs: list[Pair]) -> bool:
         start = self.pos
         children: list[Pair] = []
+        self.rule_stack.append(rule)
 
         _, _, name, expression, modifier, _ = rule
 
@@ -171,18 +153,20 @@ class Parse:
             "COMMENT",
             "WHITESPACE",
         ):
-            with self.atomic_checkpoint(rule):
-                self.atomic_depth += 1
-                matched = self.parse_expression(expression, children)
+            depth = self.atomic_depth
+            self.atomic_depth += 1
+            matched = self.parse_expression(expression, children)
+            self.atomic_depth = depth
 
         elif modifier & NONATOMIC:
-            with self.atomic_checkpoint(rule):
-                self.atomic_depth = 0
-                matched = self.parse_expression(expression, children)
+            depth = self.atomic_depth
+            self.atomic_depth = 0
+            matched = self.parse_expression(expression, children)
+            self.atomic_depth = depth
 
         else:
-            with self.rule(rule):
-                matched = self.parse_expression(expression, children)
+            matched = self.parse_expression(expression, children)
+            self.rule_stack.pop()
 
         if not matched:
             return False
@@ -649,30 +633,32 @@ class Parse:
         children: list[Pair] = []
         matched = False
 
-        with self.suppress_failures():
-            while True:
-                found = False
+        self._suppress_failures = True
 
-                if whitespace_rule:
-                    if self.parse_rule(whitespace_rule, children):
-                        matched = found = True
-                        pairs.extend(children)
+        while True:
+            found = False
 
-                    children.clear()
+            if whitespace_rule:
+                if self.parse_rule(whitespace_rule, children):
+                    matched = found = True
+                    pairs.extend(children)
 
-                if comment_rule:
-                    self.checkpoint()
+                children.clear()
 
-                    if self.parse_rule(comment_rule, children):
-                        matched = found = True
-                        pairs.extend(children)
-                        self.ok()
-                    else:
-                        self.restore()
+            if comment_rule:
+                self.checkpoint()
 
-                    children.clear()
+                if self.parse_rule(comment_rule, children):
+                    matched = found = True
+                    pairs.extend(children)
+                    self.ok()
+                else:
+                    self.restore()
 
-                if not found:
-                    break
+                children.clear()
 
+            if not found:
+                break
+
+        self._suppress_failures = False
         return matched
