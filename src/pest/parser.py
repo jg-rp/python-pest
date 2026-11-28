@@ -2,18 +2,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ._parse import Parse
+from ._state import State
 from .exceptions import PestParsingError
-from .grammar import (
-    BUILTIN_RULES,
-    Grammar,
-    serialize_expression,
-    tree_view,
-)
+from .grammar._builtin import BUILTIN_RULES
+from .grammar._debug import tree_view
+from .grammar._parser import Grammar
 from .pairs import Pair, Pairs
 
 if TYPE_CHECKING:
-    from .grammar._ast import Rule
+    from .grammar._nodes import Rule
 
 
 class Parser:
@@ -57,22 +54,22 @@ class Parser:
                 grammar.
         """
         pairs: list[Pair] = []
-        parse = Parse(self.rules, text, start_pos)
-        if not parse.parse_rule(self.rules[start_rule], pairs):
+        state = State(self.rules, text, start_pos)
+
+        if not self.rules[start_rule].parse(state, pairs):
             raise PestParsingError(
                 source=text,
-                furthest_pos=parse.furthest_pos,
-                furthest_expected=parse.furthest_expected,
-                furthest_unexpected=parse.furthest_unexpected,
-                furthest_stack=parse.furthest_stack,
+                furthest_pos=state.furthest_pos,
+                furthest_expected=state.furthest_expected,
+                furthest_unexpected=state.furthest_unexpected,
+                furthest_stack=state.furthest_stack,
             )
+
         return Pairs(pairs)
 
     def __str__(self) -> str:
         doc = "".join(f"//!{line}\n" for line in self.doc) + "\n" if self.doc else ""
-        return doc + "\n\n".join(
-            serialize_expression(rule) for rule in self.rules.values()
-        )
+        return doc + "\n\n".join(str(rule) for rule in self.rules.values())
 
     def tree_view(self) -> str:
         """Return a tree view for each rule in this grammar.
@@ -83,6 +80,6 @@ class Parser:
         trees = [
             tree_view(rule)
             for rule in self.rules.values()
-            if rule[2] not in BUILTIN_RULES
+            if rule.name not in BUILTIN_RULES
         ]
         return "\n\n".join(trees)

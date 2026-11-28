@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, NamedTuple, overload
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from .grammar._ast import Rule
+    from .grammar._nodes import Rule
 
 
 # TODO: dataclasses
@@ -40,7 +40,7 @@ class Start(Token):
     __slots__ = ()
 
     def __repr__(self) -> str:
-        return f"Start(rule={self.rule[2]!r}, pos={self.pos})"
+        return f"Start(rule={self.rule.name!r}, pos={self.pos})"
 
 
 class End(Token):
@@ -49,7 +49,7 @@ class End(Token):
     __slots__ = ()
 
     def __repr__(self) -> str:
-        return f"End(rule={self.rule[2]!r}, pos={self.pos})"
+        return f"End(rule={self.rule.name!r}, pos={self.pos})"
 
 
 # TODO: don't use namedtuple
@@ -164,12 +164,12 @@ class Pair:
         tag: str | None = None,
     ):
         self.input = input_
-        self.rule = rule  # TODO: expose rule.name somehow
+        self.rule = rule
         self.start = start
         self.end = end
         self.children = children or []
         self.tag = tag
-        self.name = rule[2]
+        self.name = rule.name
 
     def __str__(self) -> str:
         return self.input[self.start : self.end]
@@ -206,7 +206,7 @@ class Pair:
     def dump(self) -> dict[str, object]:
         """Return a pest-debug-like JSON structure representing this pair."""
         d: dict[str, object] = {
-            "rule": self.rule[2],
+            "rule": self.rule.name,
             "span": {
                 "str": self.input[self.start : self.end],
                 "start": self.start,

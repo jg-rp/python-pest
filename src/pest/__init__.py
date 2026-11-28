@@ -1,7 +1,7 @@
 from importlib.metadata import version
 
 from .exceptions import PestParsingError
-from .grammar._ast import Rule
+from .grammar._nodes import Rule
 from .grammar.exceptions import PestGrammarError, PestGrammarSyntaxError
 from .pairs import End, Pair, Pairs, Position, Span, Start, Stream, Token
 from .parser import Parser

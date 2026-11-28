@@ -4,7 +4,7 @@ from itertools import chain
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .grammar._ast import Rule
+    from .grammar._nodes import Rule
 
 
 class PestParsingError(Exception):
@@ -39,7 +39,7 @@ class PestParsingError(Exception):
         pad = " " * len(str(lineno))
         pointer = (" " * (col - 1)) + "^"
         no_pointer = " " * (col)
-        rule_stack = " > ".join(f[2] for f in self.furthest_stack)
+        rule_stack = " > ".join(f.name for f in self.furthest_stack)
 
         # TODO: if this is short, put it on the same line as msg
         # TODO: suppress this if `(None)`

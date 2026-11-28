@@ -1,39 +1,35 @@
-from . import _ast
-from ._ast import Expression
-from ._serialize import serialize_expression
-
-NODE_NAMES = [
-    "",
-    "Choice",
-    "Group",
-    "Optional",
-    "Repeat",
-    "RepeatOnce",
-    "RepeatExact",
-    "RepeatMin",
-    "RepeatMax",
-    "RepeatMinMax",
-    "PositivePredicate",
-    "NegativePredicate",
-    "Sequence",
-    "PushLiteral",
-    "Push",
-    "PeekSlice",
-    "Peek",
-    "PeekAll",
-    "Pop",
-    "PopAll",
-    "Drop",
-    "Ident",
-    "String",
-    "CIString",
-    "Range",
-    "Rule",
-    "Regex",
-    "StartOfInput",
-    "EndOfInput",
-    "Any",
-]
+from ._nodes import (
+    Any,
+    Choice,
+    CIString,
+    Drop,
+    EndOfInput,
+    Expression,
+    Group,
+    Ident,
+    NegativePredicate,
+    Optional,
+    Peek,
+    PeekAll,
+    PeekSlice,
+    Pop,
+    PopAll,
+    PositivePredicate,
+    Push,
+    PushLiteral,
+    Range,
+    Regex,
+    Repeat,
+    RepeatExact,
+    RepeatMax,
+    RepeatMin,
+    RepeatMinMax,
+    RepeatOnce,
+    Rule,
+    Sequence,
+    StartOfInput,
+    String,
+)
 
 
 def tree_view(expression: Expression) -> str:
@@ -53,8 +49,8 @@ def tree_view(expression: Expression) -> str:
             (
                 prefix,
                 connector,
-                NODE_NAMES[node[0]],
-                repr(serialize_expression(node)),
+                node.__class__.__name__,
+                repr(str(node)),
             )
         )
 
@@ -83,51 +79,40 @@ def tree_view(expression: Expression) -> str:
 
 def _children(expression: Expression) -> list[Expression]:
     match expression:
-        case (_ast.IDENT | _ast.PUSH_LITERAL, _, _, _):
-            return []
-
-        case (_ast.RULE, _, _, expr, _, _):
-            return [expr]
-
-        case (_ast.CHOICE | _ast.SEQUENCE, _, expressions):
-            return list(expressions)
-
         case (
-            _ast.GROUP | _ast.POSITIVE_PREDICATE | _ast.NEGATIVE_PREDICATE,
-            _,
-            _,
-            expr,
+            Ident()
+            | PushLiteral()
+            | PeekSlice()
+            | Range()
+            | Peek()
+            | PeekAll()
+            | Pop()
+            | PopAll()
+            | Drop()
+            | String()
+            | CIString()
+            | Regex()
+            | StartOfInput()
+            | EndOfInput()
+            | Any()
         ):
-            return [expr]
-
-        case (_ast.OPTIONAL | _ast.REPEAT | _ast.REPEAT_ONCE, _, expr):
-            return [expr]
-
-        case (_ast.REPEAT_EXACT | _ast.REPEAT_MIN | _ast.REPEAT_MAX, _, expr, _):
-            return [expr]
-
-        case (_ast.REPEAT_MIN_MAX, _, expr, _, _):
-            return [expr]
-
-        case (_ast.PUSH, _, _, expr):
-            return [expr]
-
-        case (_ast.PEEK_SLICE | _ast.RANGE, _, _, _, _):
             return []
 
         case (
-            _ast.PEEK
-            | _ast.PEEK_ALL
-            | _ast.POP
-            | _ast.POP_ALL
-            | _ast.DROP
-            | _ast.STRING
-            | _ast.CI_STRING
-            | _ast.REGEX
-            | _ast.SOI
-            | _ast.EOI
-            | _ast.ANY,
-            _,
-            _,
+            Rule()
+            | Group()
+            | PositivePredicate()
+            | NegativePredicate()
+            | Optional()
+            | Repeat()
+            | RepeatOnce()
+            | RepeatExact()
+            | RepeatMin()
+            | RepeatMax()
+            | RepeatMinMax()
+            | Push()
         ):
-            return []
+            return [expression.expr]
+
+        case Choice() | Sequence():
+            return expression.children

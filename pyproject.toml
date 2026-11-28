@@ -123,6 +123,7 @@ ignore = [
   "PLR0911",
   "F403",
   "F405",
+  "TID252",
 ]
 
 fixable = ["I"]

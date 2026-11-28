@@ -1,9 +1,39 @@
 import re
 from typing import Literal
 
-from . import _ast
 from ._lexer import tokenize
 from ._modifiers import MODIFIER_MAP
+from ._nodes import (
+    Any,
+    Choice,
+    CIString,
+    Drop,
+    EndOfInput,
+    Expression,
+    Group,
+    Ident,
+    NegativePredicate,
+    Optional,
+    Peek,
+    PeekAll,
+    PeekSlice,
+    Pop,
+    PopAll,
+    PositivePredicate,
+    Push,
+    PushLiteral,
+    Range,
+    Repeat,
+    RepeatExact,
+    RepeatMax,
+    RepeatMin,
+    RepeatMinMax,
+    RepeatOnce,
+    Rule,
+    Sequence,
+    StartOfInput,
+    String,
+)
 from ._tokens import *
 from ._tokens import TOKEN_NAMES, Token, TokenKind, span, token_value
 from .exceptions import PestGrammarSyntaxError
@@ -42,10 +72,10 @@ class Grammar:
         self.eoi: Token = (TOKEN_EOF, self.length, self.length)
 
     @classmethod
-    def parse(cls, source: str) -> tuple[dict[str, _ast.Rule], list[str]]:
+    def parse(cls, source: str) -> tuple[dict[str, Rule], list[str]]:
         return cls(source, tokenize(source)).parse_grammar()
 
-    def parse_grammar(self) -> tuple[dict[str, _ast.Rule], list[str]]:
+    def parse_grammar(self) -> tuple[dict[str, Rule], list[str]]:
         """Return parsed rules and grammar doc lines."""
         grammar_doc: list[str] = []
 
@@ -53,7 +83,7 @@ class Grammar:
             self.pos += 1
             grammar_doc.append(token_value(self.eat(TOKEN_COMMENT_TEXT), self.source))
 
-        rules: dict[str, _ast.Rule] = {}
+        rules: dict[str, Rule] = {}
 
         while self.kind() != TOKEN_EOF:
             rule_doc: list[str] = []
@@ -74,20 +104,19 @@ class Grammar:
             expression = self.parse_expression()
             self.eat(TOKEN_RBRACE)
 
-            rules[rule_name] = (
-                _ast.RULE,
-                rule_name_token,
-                rule_name,
-                expression,
-                rule_modifier,
-                tuple(rule_doc),
+            rules[rule_name] = Rule(
+                token=rule_name_token,
+                name=rule_name,
+                expr=expression,
+                modifier=rule_modifier,
+                doc=rule_doc,
             )
 
         return rules, grammar_doc
 
     def parse_expression(
         self, *, precedence: Precedence = PRECEDENCE_LOWEST
-    ) -> _ast.Expression:
+    ) -> Expression:
         if self.kind() == TOKEN_PIPE:
             # Ignore leading choice operator.
             self.pos += 1
@@ -113,19 +142,18 @@ class Grammar:
 
             left = self.parse_infix_expression(left, kind)
 
-    def parse_primary(self, tag: str | None) -> _ast.Expression:
+    def parse_primary(self, tag: str | None) -> Expression:
         kind = self.kind()
 
         if kind == TOKEN_STRING:
             token = self.next()
-            return (_ast.STRING, token, token_value(token, self.source))
+            return String(token=token, value=token_value(token, self.source))
 
         if kind == TOKEN_STRING_ESC:
             token = self.next()
-            return (
-                _ast.STRING,
-                token,
-                self.unescape_string(
+            return String(
+                token=token,
+                value=self.unescape_string(
                     token_value(token, self.source),
                     token,
                     '"',
@@ -138,14 +166,13 @@ class Grammar:
 
             if kind == TOKEN_STRING:
                 token = self.next()
-                return (_ast.CI_STRING, token, token_value(token, self.source))
+                return CIString(token=token, value=token_value(token, self.source))
 
             if kind == TOKEN_STRING_ESC:
                 token = self.next()
-                return (
-                    _ast.CI_STRING,
-                    token,
-                    self.unescape_string(
+                return CIString(
+                    token=token,
+                    value=self.unescape_string(
                         token_value(token, self.source),
                         token,
                         '"',
@@ -163,41 +190,39 @@ class Grammar:
             start_ch = self.unescape_char(token)
             self.eat(TOKEN_DOUBLE_DOT)
             stop_ch = self.unescape_char(self.next())
-            return (_ast.RANGE, token, tag, start_ch, stop_ch)
+            return Range(token=token, tag=tag, start=start_ch, stop=stop_ch)
 
         if kind == TOKEN_AMP:
-            return (
-                _ast.POSITIVE_PREDICATE,
-                self.next(),
-                tag,
-                self.parse_expression(precedence=PRECEDENCE_PREFIX),
+            return PositivePredicate(
+                token=self.next(),
+                tag=tag,
+                expr=self.parse_expression(precedence=PRECEDENCE_PREFIX),
             )
 
         if kind == TOKEN_EXCLAIM:
-            return (
-                _ast.NEGATIVE_PREDICATE,
-                self.next(),
-                tag,
-                self.parse_expression(precedence=PRECEDENCE_PREFIX),
+            return NegativePredicate(
+                token=self.next(),
+                tag=tag,
+                expr=self.parse_expression(precedence=PRECEDENCE_PREFIX),
             )
 
         if kind == TOKEN_LPAREN:
             token = self.next()
             expr = self.parse_expression()
             self.eat(TOKEN_RPAREN, message="unbalanced brackets")
-            return (_ast.GROUP, token, tag, expr)
+            return Group(token=token, tag=tag, expr=expr)
 
         if kind == TOKEN_IDENTIFIER:
             token = self.next()
             rule_name = token_value(token, self.source)
-            return _ast.IDENT, token, tag, rule_name
+            return Ident(token=token, tag=tag, name=rule_name)
 
         if kind == TOKEN_PUSH_LITERAL:
             token = self.next()
             self.eat(TOKEN_LPAREN)
             # TODO: TOKEN_STRING_ESC
             value = token_value(self.eat(TOKEN_STRING), self.source)
-            expr = (_ast.PUSH_LITERAL, token, tag, value)
+            expr = PushLiteral(token=token, tag=tag, value=value)
             self.eat(TOKEN_RPAREN)
             return expr
 
@@ -206,7 +231,7 @@ class Grammar:
             self.eat(TOKEN_LPAREN)
             expr = self.parse_expression()
             self.eat(TOKEN_RPAREN)
-            return (_ast.PUSH, token, tag, expr)
+            return Push(token=token, tag=tag, expr=expr)
 
         if kind == TOKEN_PEEK:
             token = self.next()
@@ -226,31 +251,37 @@ class Grammar:
 
                 self.eat(TOKEN_RBRACKET)
                 # TODO: reject negative integers?
-                return (_ast.PEEK_SLICE, token, tag, start, stop)
+                return PeekSlice(token=token, tag=tag, start=start, stop=stop)
 
-            return (_ast.PEEK, token, tag)
+            return Peek(token=token, tag=tag)
 
         if kind == TOKEN_PEEK_ALL:
-            return (_ast.PEEK_ALL, self.next(), tag)
+            return PeekAll(token=self.next(), tag=tag)
 
         if kind == TOKEN_POP:
-            return (_ast.POP, self.next(), tag)
+            return Pop(token=self.next(), tag=tag)
 
         if kind == TOKEN_POP_ALL:
-            return (_ast.POP_ALL, self.next(), tag)
+            return PopAll(token=self.next(), tag=tag)
 
         if kind == TOKEN_DROP:
-            return (_ast.DROP, self.next(), tag)
+            return Drop(token=self.next(), tag=tag)
 
         if kind == TOKEN_ANY:
-            return (_ast.ANY, self.next(), tag)
+            return Any(token=self.next(), tag=tag)
 
         if kind == TOKEN_SOI:
-            return (_ast.SOI, self.next(), tag)
+            return StartOfInput(token=self.next(), tag=tag)
 
         if kind == TOKEN_EOI:
             token = self.next()
-            return (_ast.RULE, token, "EOI", (_ast.EOI, token, tag), 0, ())
+            return Rule(
+                token=token,
+                name="EOI",
+                expr=EndOfInput(token=token, tag=tag),
+                modifier=0,
+                doc=[],
+            )
 
         raise PestGrammarSyntaxError(
             f"unexpected token {TOKEN_NAMES[self.kind()]} "
@@ -259,23 +290,21 @@ class Grammar:
             source=self.source,
         )
 
-    def parse_infix_expression(
-        self, left: _ast.Expression, kind: TokenKind
-    ) -> _ast.Expression:
+    def parse_infix_expression(self, left: Expression, kind: TokenKind) -> Expression:
         op_token = self.next()
         prec = PRECEDENCES.get(kind, PRECEDENCE_LOWEST)
         right = self.parse_expression(precedence=prec)
-        span_ = span(left[1], right[1])
+        span_ = span(left.token, right.token)
 
         if kind == TOKEN_PIPE:
-            if right[0] == _ast.CHOICE:
-                return (_ast.CHOICE, span_, (left, *right[2]))
-            return (_ast.CHOICE, span_, (left, right))
+            if type(right) is Choice:
+                return Choice(token=span_, children=[left, *right.children])
+            return Choice(token=span_, children=[left, right])
 
         if kind == TOKEN_TILDE:
-            if right[0] == _ast.SEQUENCE:
-                return (_ast.SEQUENCE, span_, (left, *right[2]))
-            return (_ast.SEQUENCE, span_, (left, right))
+            if type(right) is Sequence:
+                return Sequence(token=span_, children=[left, *right.children])
+            return Sequence(token=span_, children=[left, right])
 
         raise PestGrammarSyntaxError(
             f"unknown infix operator ({token_value(op_token, self.source)})",
@@ -283,20 +312,20 @@ class Grammar:
             source=self.source,
         )
 
-    def parse_postfix_expression(self, expr: _ast.Expression) -> _ast.Expression:
+    def parse_postfix_expression(self, expr: Expression) -> Expression:
         kind = self.kind()
 
         if kind == TOKEN_QUESTION:
             token = self.next()
-            return (_ast.OPTIONAL, token, expr)
+            return Optional(token=token, expr=expr)
 
         if kind == TOKEN_ASTERISK:
             token = self.next()
-            return (_ast.REPEAT, token, expr)
+            return Repeat(token=token, expr=expr)
 
         if kind == TOKEN_PLUS:
             token = self.next()
-            return (_ast.REPEAT_ONCE, token, expr)
+            return RepeatOnce(token=token, expr=expr)
 
         if kind == TOKEN_LBRACE:
             token = self.next()
@@ -308,6 +337,7 @@ class Grammar:
             if kind == TOKEN_INTEGER:
                 token = self.next()
                 min_ = int(token_value(token, self.source))
+
                 if min_ < 0:
                     raise PestGrammarSyntaxError(
                         "repeat min must be greater or equal to zero",
@@ -317,16 +347,17 @@ class Grammar:
 
                 if self.kind() == TOKEN_RBRACE:
                     self.pos += 1
-                    return (_ast.REPEAT_EXACT, token, expr, min_)
+                    return RepeatExact(token=token, expr=expr, n=min_)
 
                 self.eat(TOKEN_COMMA)
 
                 if self.kind() == TOKEN_RBRACE:
                     self.pos += 1
-                    return (_ast.REPEAT_MIN, token, expr, min_)
+                    return RepeatMin(token=token, expr=expr, n=min_)
 
                 token = self.eat(TOKEN_INTEGER)
                 max_ = int(token_value(token, self.source))
+
                 if max_ < 0:
                     raise PestGrammarSyntaxError(
                         "repeat max must be greater or equal to zero",
@@ -335,13 +366,13 @@ class Grammar:
                     )
 
                 self.eat(TOKEN_RBRACE)
-                return (_ast.REPEAT_MIN_MAX, token, expr, min_, max_)
+                return RepeatMinMax(token=token, expr=expr, m=min_, n=max_)
 
             if kind == TOKEN_COMMA:
                 self.pos += 1
                 max_ = int(token_value(self.eat(TOKEN_INTEGER), self.source))
                 self.eat(TOKEN_RBRACE)
-                return (_ast.REPEAT_MAX, token, expr, max_)
+                return RepeatMax(token=token, expr=expr, n=max_)
 
             raise PestGrammarSyntaxError(
                 "expected a number or comma "
@@ -394,7 +425,10 @@ class Grammar:
         if token[0] != kind:
             raise PestGrammarSyntaxError(
                 message
-                or f"expected {TOKEN_NAMES[kind]}, found {token_value(token, self.source)!r}",
+                or (
+                    f"expected {TOKEN_NAMES[kind]}, "
+                    f"found {token_value(token, self.source)!r}"
+                ),
                 token=token,
                 source=self.source,
             )
