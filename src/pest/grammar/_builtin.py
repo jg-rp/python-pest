@@ -2,24 +2,21 @@ import regex as re
 
 from ._modifiers import SILENT
 from ._nodes import Expression, Range, Regex, Rule
-from ._tokens import TOKEN_BUILTIN, Token
 
 # NOTE: ANY, SOI and EOI have their own tokens and AST nodes.
 
-_TOKEN: Token = (TOKEN_BUILTIN, -1, -1)
-
 _ASCII_RULE_MAP: dict[str, Expression] = {
-    "ASCII_DIGIT": Range(token=_TOKEN, tag=None, start="0", stop="9"),
-    "ASCII_NONZERO_DIGIT": Range(token=_TOKEN, tag=None, start="1", stop="9"),
-    "ASCII_BIN_DIGIT": Range(token=_TOKEN, tag=None, start="0", stop="1"),
-    "ASCII_OCT_DIGIT": Range(token=_TOKEN, tag=None, start="0", stop="7"),
-    "ASCII_HEX_DIGIT": Regex(token=_TOKEN, pattern=re.compile(r"[0-9a-fA-F]")),
-    "ASCII_ALPHANUMERIC": Regex(token=_TOKEN, pattern=re.compile(r"[0-9a-zA-Z]")),
-    "ASCII": Range(token=_TOKEN, tag=None, start="\u0000", stop="\u007f"),
-    "ASCII_ALPHA_LOWER": Range(token=_TOKEN, tag=None, start="a", stop="z"),
-    "ASCII_ALPHA_UPPER": Range(token=_TOKEN, tag=None, start="A", stop="Z"),
-    "ASCII_ALPHA": Regex(token=_TOKEN, pattern=re.compile(r"[a-zA-Z]")),
-    "NEWLINE": Regex(token=_TOKEN, pattern=re.compile(r"\r?\n|\r")),
+    "ASCII_DIGIT": Range(tag=None, start="0", stop="9"),
+    "ASCII_NONZERO_DIGIT": Range(tag=None, start="1", stop="9"),
+    "ASCII_BIN_DIGIT": Range(tag=None, start="0", stop="1"),
+    "ASCII_OCT_DIGIT": Range(tag=None, start="0", stop="7"),
+    "ASCII_HEX_DIGIT": Regex(pattern=re.compile(r"[0-9a-fA-F]")),
+    "ASCII_ALPHANUMERIC": Regex(pattern=re.compile(r"[0-9a-zA-Z]")),
+    "ASCII": Range(tag=None, start="\u0000", stop="\u007f"),
+    "ASCII_ALPHA_LOWER": Range(tag=None, start="a", stop="z"),
+    "ASCII_ALPHA_UPPER": Range(tag=None, start="A", stop="Z"),
+    "ASCII_ALPHA": Regex(pattern=re.compile(r"[a-zA-Z]")),
+    "NEWLINE": Regex(pattern=re.compile(r"\r?\n|\r")),
 }
 
 _GENERAL_CATEGORY_MAP = {
@@ -292,21 +289,19 @@ _SCRIPT_NAMES = [
 ]
 
 BUILTIN_RULES: dict[str, Rule] = {
-    name: Rule(token=_TOKEN, name=name, expr=expr, modifier=SILENT, doc=[])
+    name: Rule(name=name, expr=expr, modifier=SILENT, doc=[])
     for name, expr in _ASCII_RULE_MAP.items()
 }
 
 for k, v in _GENERAL_CATEGORY_MAP.items():
-    expr: Expression = Regex(token=_TOKEN, pattern=re.compile(rf"\p{{{v}}}"))
-    BUILTIN_RULES[k] = Rule(token=_TOKEN, name=k, expr=expr, modifier=SILENT, doc=[])
+    expr: Expression = Regex(pattern=re.compile(rf"\p{{{v}}}"))
+    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT, doc=[])
 
 for k, v in _BINARY_PROPERTY_MAP.items():
-    expr = Regex(token=_TOKEN, pattern=re.compile(rf"\p{{{v}}}"))
-    BUILTIN_RULES[k] = Rule(token=_TOKEN, name=k, expr=expr, modifier=SILENT, doc=[])
+    expr = Regex(pattern=re.compile(rf"\p{{{v}}}"))
+    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT, doc=[])
 
 for script_name in _SCRIPT_NAMES:
     key = script_name.upper().replace("-", "_")
-    expr = Regex(token=_TOKEN, pattern=re.compile(rf"\p{{Script={script_name}}}"))
-    BUILTIN_RULES[key] = Rule(
-        token=_TOKEN, name=key, expr=expr, modifier=SILENT, doc=[]
-    )
+    expr = Regex(pattern=re.compile(rf"\p{{Script={script_name}}}"))
+    BUILTIN_RULES[key] = Rule(name=key, expr=expr, modifier=SILENT, doc=[])

@@ -1,4 +1,20 @@
-from ._nodes import Expression
+from ._nodes import (
+    Choice,
+    Expression,
+    Group,
+    NegativePredicate,
+    Optional,
+    PositivePredicate,
+    Push,
+    Repeat,
+    RepeatExact,
+    RepeatMax,
+    RepeatMin,
+    RepeatMinMax,
+    RepeatOnce,
+    Rule,
+    Sequence_,
+)
 
 
 def tree_view(expression: Expression) -> str:
@@ -24,7 +40,27 @@ def tree_view(expression: Expression) -> str:
         )
 
         child_prefix = prefix + ("    " if is_last else "│   ")
-        children = node.children()
+
+        match node:
+            case Sequence_() | Choice():
+                children = node.expressions
+            case (
+                Group()
+                | NegativePredicate()
+                | PositivePredicate()
+                | Optional()
+                | Push()
+                | Repeat()
+                | RepeatExact()
+                | RepeatMax()
+                | RepeatMin()
+                | RepeatMinMax()
+                | RepeatOnce()
+                | Rule()
+            ):
+                children = [node.expr]
+            case _:
+                children = []
 
         for i, child in enumerate(children):
             last = i == len(children) - 1

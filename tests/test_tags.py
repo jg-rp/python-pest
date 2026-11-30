@@ -13,9 +13,9 @@ STAR={"*"}
 DOT={"."}"""
 
 
-@pytest.fixture(scope="module")
-def parser() -> Parser:
-    return Parser.from_grammar(GRAMMAR)
+@pytest.fixture(params=["optimized", "unoptimized"], scope="module")
+def parser(request: pytest.FixtureRequest) -> Parser:
+    return Parser.from_grammar(GRAMMAR, optimize=request.param == "optimized")
 
 
 def test_opt_tag_star(parser: Parser) -> None:

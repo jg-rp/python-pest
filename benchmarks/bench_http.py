@@ -10,6 +10,7 @@ with open("benchmarks/requests.http", encoding="ascii") as fd:
 
 
 PARSER = Parser.from_grammar(grammar)
+OPTIMIZED = Parser.from_grammar(grammar, optimize=True)
 
 
 n_runs = 20
@@ -23,4 +24,15 @@ t_unoptimized = min(
         repeat=n_repeat,
     )
 )
+
+t_optimized = min(
+    timeit.repeat(
+        'OPTIMIZED.parse("http", data)',
+        globals={"OPTIMIZED": OPTIMIZED, "data": data},
+        number=n_runs,
+        repeat=n_repeat,
+    )
+)
+
 print("Unoptimized:           ", t_unoptimized)
+print("Optimized:             ", t_optimized)

@@ -7,6 +7,7 @@ from .exceptions import PestParsingError
 from .grammar._builtin import BUILTIN_RULES
 from .grammar._debug import tree_view
 from .grammar._parser import Grammar
+from .grammar.optimizer import Optimizer
 from .pairs import Pair, Pairs
 
 if TYPE_CHECKING:
@@ -21,7 +22,7 @@ class Parser:
         self.doc = doc
 
     @classmethod
-    def from_grammar(cls, grammar: str) -> Parser:
+    def from_grammar(cls, grammar: str, *, optimize: bool = False) -> Parser:
         """Parse a grammar definition and return a new `Parser` for it.
 
         Args:
@@ -34,7 +35,12 @@ class Parser:
             PestGrammarSyntaxError: If `grammar` is invalid.
         """
         rules, doc = Grammar.parse(grammar)
-        return cls({**BUILTIN_RULES, **rules}, doc)
+        rules = {**BUILTIN_RULES, **rules}
+
+        if optimize:
+            rules = Optimizer.optimize(rules)
+
+        return cls(rules, doc)
 
     def parse(self, start_rule: str, text: str, *, start_pos: int = 0) -> Pairs:
         """Parse `text` starting from the specified `start_rule`.

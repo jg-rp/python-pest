@@ -40,8 +40,10 @@ class CalculatorParser(PrattParser[Expression]):
         Rule.POW: (5, PrattParser.RIGHT_ASSOC),
     }
 
+    PARSER = PARSER
+
     def parse(self, program: str) -> Expression:
-        pairs = PARSER.parse(Rule.PROGRAM, program)
+        pairs = self.PARSER.parse(Rule.PROGRAM, program)
         return self.parse_expr(pairs.first().inner().first().stream())
 
     def parse_primary(self, pair: Pair) -> Expression:

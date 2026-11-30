@@ -10,10 +10,10 @@ import pytest
 from pest import Parser, PestParsingError
 
 
-@pytest.fixture(scope="module")
-def parser() -> Parser:
+@pytest.fixture(scope="module", params=["unoptimized", "optimized"])
+def parser(request: pytest.FixtureRequest) -> Parser:
     with open("tests/grammars/grammar.pest", encoding="utf-8") as fd:
-        return Parser.from_grammar(fd.read())
+        return Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
 
 
 def test_string_rule(parser: Parser) -> None:

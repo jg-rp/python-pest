@@ -14,12 +14,9 @@ from ._modifiers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     import regex
 
     from .._state import State
-    from ._tokens import Token
 
 type Expression = (
     Any
@@ -57,7 +54,6 @@ type Expression = (
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Any:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -69,13 +65,9 @@ class Any:
             return True
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Choice:
-    token: Token
     expressions: list[Expression]
 
     def __str__(self) -> str:
@@ -96,13 +88,9 @@ class Choice:
 
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return self.expressions
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class CIString:
-    token: Token
     value: str  # Case insensitive string
 
     def __str__(self) -> str:
@@ -119,13 +107,9 @@ class CIString:
         state.fail(json.dumps(self.value))
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Drop:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -139,13 +123,9 @@ class Drop:
         state.fail("drop from empty stack")
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class EndOfInput:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -154,13 +134,9 @@ class EndOfInput:
     def parse(self, state: State, pairs: list[Pair]) -> bool:
         return state.pos >= len(state.source)
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Group:
-    token: Token
     tag: str | None
     expr: Expression
 
@@ -174,13 +150,9 @@ class Group:
                 return self.expr.parse(state, pairs)
         return self.expr.parse(state, pairs)
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Ident:
-    token: Token
     tag: str | None
     name: str  # Name of a rule
 
@@ -197,13 +169,9 @@ class Ident:
 
         return rule.parse(state, pairs)
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class NegativePredicate:
-    token: Token
     tag: str | None
     expr: Expression
 
@@ -238,13 +206,9 @@ class NegativePredicate:
         state.neg_pred_depth -= 1
         return not matched
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Optional:
-    token: Token
     expr: Expression
 
     def __str__(self) -> str:
@@ -262,13 +226,9 @@ class Optional:
         state.restore()
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Peek:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -287,13 +247,9 @@ class Peek:
 
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class PeekAll:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -319,13 +275,9 @@ class PeekAll:
         pairs.extend(children)
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class PeekSlice:
-    token: Token
     tag: str | None
     start: int | None
     stop: int | None
@@ -348,13 +300,9 @@ class PeekSlice:
         state.pos = pos
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Pop:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -374,13 +322,9 @@ class Pop:
 
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class PopAll:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -407,13 +351,9 @@ class PopAll:
         pairs.extend(children)
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class PositivePredicate:
-    token: Token
     tag: str | None
     expr: Expression
 
@@ -427,13 +367,9 @@ class PositivePredicate:
         state.restore()
         return matched
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Push:
-    token: Token
     tag: str | None
     expr: Expression
 
@@ -452,13 +388,9 @@ class Push:
         pairs.extend(children)
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class PushLiteral:
-    token: Token
     tag: str | None
     value: str
 
@@ -470,13 +402,9 @@ class PushLiteral:
         state.push(self.value)
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Range:
-    token: Token
     tag: str | None
     start: str
     stop: str
@@ -498,13 +426,9 @@ class Range:
         state.fail(f"{self.start!r}..{self.stop!r}")
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Regex:
-    token: Token
     pattern: regex.Pattern[str]
 
     def __str__(self) -> str:
@@ -516,13 +440,9 @@ class Regex:
             return True
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Repeat:
-    token: Token
     expr: Expression
 
     def __str__(self) -> str:
@@ -545,13 +465,9 @@ class Repeat:
 
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class RepeatExact:
-    token: Token
     expr: Expression
     n: int
 
@@ -592,13 +508,9 @@ class RepeatExact:
         state.restore()
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class RepeatMax:
-    token: Token
     expr: Expression
     n: int
 
@@ -642,13 +554,9 @@ class RepeatMax:
         state.restore()
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class RepeatMin:
-    token: Token
     expr: Expression
     n: int
 
@@ -683,13 +591,9 @@ class RepeatMin:
         state.restore()
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class RepeatMinMax:
-    token: Token
     expr: Expression
     m: int
     n: int
@@ -728,13 +632,9 @@ class RepeatMinMax:
         state.restore()
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class RepeatOnce:
-    token: Token
     expr: Expression
 
     def __str__(self) -> str:
@@ -768,13 +668,9 @@ class RepeatOnce:
 
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Rule:
-    token: Token
     name: str
     expr: Expression = field(repr=False)
     modifier: int = field(repr=True)
@@ -848,13 +744,9 @@ class Rule:
 
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return (self.expr,)
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class Sequence_:  # noqa: N801
-    token: Token
     expressions: list[Expression]
 
     def __str__(self) -> str:
@@ -873,13 +765,9 @@ class Sequence_:  # noqa: N801
         pairs.extend(children)
         return True
 
-    def children(self) -> Sequence[Expression]:
-        return self.expressions
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class StartOfInput:
-    token: Token
     tag: str | None
 
     def __str__(self) -> str:
@@ -888,13 +776,9 @@ class StartOfInput:
     def parse(self, state: State, pairs: list[Pair]) -> bool:
         return state.pos == 0
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class String:
-    token: Token
     value: str
 
     def __str__(self) -> str:
@@ -908,13 +792,9 @@ class String:
         state.fail(json.dumps(self.value))
         return False
 
-    def children(self) -> Sequence[Expression]:
-        return ()
-
 
 @dataclass(slots=True, match_args=True, kw_only=True)
 class SkipUntil:
-    token: Token
     subs: list[str]
 
     def __str__(self) -> str:
@@ -933,6 +813,3 @@ class SkipUntil:
 
         state.pos = best_index
         return True
-
-    def children(self) -> Sequence[Expression]:
-        return ()

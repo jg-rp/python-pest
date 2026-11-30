@@ -17,29 +17,39 @@ from examples.calculator._ast import (
     VarExpr,
 )
 from examples.calculator.grammar_encoded_prec import (
-    PARSER as GRAMMAR_ENCODED_PREC_PARSER,
-)
-from examples.calculator.grammar_encoded_prec import (
     parse_program as parse_program_implicit,
 )
 from examples.calculator.pratt import CalculatorParser
-from examples.calculator.prec_climber import PARSER, parse_program
-from pest import PestParsingError
+from examples.calculator.prec_climber import parse_program
+from pest import Parser, PestParsingError
+
+
+@pytest.fixture(params=["unoptimized", "optimized"], scope="module")
+def optimize(request: pytest.FixtureRequest) -> str:
+    return request.param
 
 
 @pytest.fixture(params=["precedence", "pratt", "grammar"], scope="module")
-def parse_expression(request: SubRequest) -> Callable[[str], Expression]:
+def parse_expression(request: SubRequest, optimize: str) -> Callable[[str], Expression]:
     """Parameterized fixture providing both parser implementations."""
     if request.param == "precedence":
+        with open("examples/calculator/calculator.pest") as fd:
+            parser = Parser.from_grammar(fd.read(), optimize=optimize == "optimize")
 
         def precedence_parser(source: str) -> Expression:
-            pairs = PARSER.parse(Rule.PROGRAM, source)
+            pairs = parser.parse(Rule.PROGRAM, source)
             return parse_program(pairs)
 
         return precedence_parser
 
     if request.param == "pratt":
-        pratt_parser = CalculatorParser()
+        with open("examples/calculator/calculator.pest") as fd:
+            parser = Parser.from_grammar(fd.read(), optimize=optimize == "optimize")
+
+        class CalculatorParser_(CalculatorParser):  # noqa: N801
+            PARSER = parser
+
+        pratt_parser = CalculatorParser_()
 
         def pratt_parse(source: str) -> Expression:
             return pratt_parser.parse(source)
@@ -47,9 +57,11 @@ def parse_expression(request: SubRequest) -> Callable[[str], Expression]:
         return pratt_parse
 
     if request.param == "grammar":
+        with open("examples/calculator/grammar_encoded_prec.pest") as fd:
+            parser = Parser.from_grammar(fd.read(), optimize=optimize == "optimize")
 
         def grammar_parse(source: str) -> Expression:
-            pairs = GRAMMAR_ENCODED_PREC_PARSER.parse(Rule.PROGRAM, source)
+            pairs = parser.parse(Rule.PROGRAM, source)
             return parse_program_implicit(pairs)
 
         return grammar_parse

@@ -6,7 +6,6 @@ import json
 import operator
 import os
 import sys
-import types
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -16,10 +15,10 @@ sys.path.append(os.getcwd())
 
 from examples.jsonpath.exceptions import JSONPathError
 from examples.jsonpath.jsonpath import JSONPathParser
+from pest import Parser
 
 if TYPE_CHECKING:
     from examples.jsonpath import JSONValue
-    from pest import Pairs
 
 
 @dataclass
@@ -62,21 +61,16 @@ def invalid_cases() -> list[Case]:
     return [case for case in cases() if case.invalid_selector]
 
 
-class GeneratedParser:
-    def __init__(self, code: str, *, module_name: str = "generated_parser"):
-        # Create an in-memory module for the generated code
-        module = types.ModuleType(module_name)
-        exec(compile(code, filename=f"{module_name}.py", mode="exec"), module.__dict__)  # noqa: S102
-        # Keep a reference to the generated entry point
-        self._parse = module.parse
+@pytest.fixture(params=["optimized", "unoptimized"], scope="module")
+def jsonpath(request: pytest.FixtureRequest) -> JSONPathParser:
+    with open("examples/jsonpath/jsonpath.pest") as fd:
+        parser = Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
 
-    def parse(self, start_rule: str, input_: str, *, start_pos: int = 0) -> Pairs:
-        return self._parse(start_rule, input_, start_pos=start_pos)
+    # TODO: update the example to accept a parser argument
+    class JSONPathParser_(JSONPathParser):  # noqa: N801
+        PARSER = parser
 
-
-@pytest.fixture(scope="module")
-def jsonpath() -> JSONPathParser:
-    return JSONPathParser()
+    return JSONPathParser_()
 
 
 @pytest.mark.parametrize("case", valid_cases(), ids=operator.attrgetter("name"))
