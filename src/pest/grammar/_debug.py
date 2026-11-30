@@ -1,35 +1,4 @@
-from ._nodes import (
-    Any,
-    Choice,
-    CIString,
-    Drop,
-    EndOfInput,
-    Expression,
-    Group,
-    Ident,
-    NegativePredicate,
-    Optional,
-    Peek,
-    PeekAll,
-    PeekSlice,
-    Pop,
-    PopAll,
-    PositivePredicate,
-    Push,
-    PushLiteral,
-    Range,
-    Regex,
-    Repeat,
-    RepeatExact,
-    RepeatMax,
-    RepeatMin,
-    RepeatMinMax,
-    RepeatOnce,
-    Rule,
-    Sequence,
-    StartOfInput,
-    String,
-)
+from ._nodes import Expression
 
 
 def tree_view(expression: Expression) -> str:
@@ -55,7 +24,7 @@ def tree_view(expression: Expression) -> str:
         )
 
         child_prefix = prefix + ("    " if is_last else "│   ")
-        children = _children(node)
+        children = node.children()
 
         for i, child in enumerate(children):
             last = i == len(children) - 1
@@ -75,44 +44,3 @@ def tree_view(expression: Expression) -> str:
         lines.append(left + padding + val)
 
     return "\n".join(lines)
-
-
-def _children(expression: Expression) -> list[Expression]:
-    match expression:
-        case (
-            Ident()
-            | PushLiteral()
-            | PeekSlice()
-            | Range()
-            | Peek()
-            | PeekAll()
-            | Pop()
-            | PopAll()
-            | Drop()
-            | String()
-            | CIString()
-            | Regex()
-            | StartOfInput()
-            | EndOfInput()
-            | Any()
-        ):
-            return []
-
-        case (
-            Rule()
-            | Group()
-            | PositivePredicate()
-            | NegativePredicate()
-            | Optional()
-            | Repeat()
-            | RepeatOnce()
-            | RepeatExact()
-            | RepeatMin()
-            | RepeatMax()
-            | RepeatMinMax()
-            | Push()
-        ):
-            return [expression.expr]
-
-        case Choice() | Sequence():
-            return expression.children

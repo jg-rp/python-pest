@@ -30,7 +30,7 @@ from ._nodes import (
     RepeatMinMax,
     RepeatOnce,
     Rule,
-    Sequence,
+    Sequence_,
     StartOfInput,
     String,
 )
@@ -298,13 +298,13 @@ class Grammar:
 
         if kind == TOKEN_PIPE:
             if type(right) is Choice:
-                return Choice(token=span_, children=[left, *right.children])
-            return Choice(token=span_, children=[left, right])
+                return Choice(token=span_, expressions=[left, *right.expressions])
+            return Choice(token=span_, expressions=[left, right])
 
         if kind == TOKEN_TILDE:
-            if type(right) is Sequence:
-                return Sequence(token=span_, children=[left, *right.children])
-            return Sequence(token=span_, children=[left, right])
+            if type(right) is Sequence_:
+                return Sequence_(token=span_, expressions=[left, *right.expressions])
+            return Sequence_(token=span_, expressions=[left, right])
 
         raise PestGrammarSyntaxError(
             f"unknown infix operator ({token_value(op_token, self.source)})",

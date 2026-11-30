@@ -7,8 +7,9 @@ in a grammar parse tree, as well as utilities for traversing and inspecting the 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, NamedTuple, overload
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, overload
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -16,46 +17,38 @@ if TYPE_CHECKING:
     from .grammar._nodes import Rule
 
 
-# TODO: dataclasses
+type Token = Start | End
+"""User-facing token stream item (start or end of a rule)."""
 
 
-class Token:
-    """User-facing token stream element (start or end of a rule).
+@dataclass(slots=True)
+class Start:
+    """A token indicating the start of a rule.
 
     Arguments:
         rule: name of the matched rule.
         pos: start position in Unicode code points.
     """
 
-    __slots__ = ("rule", "pos")
-
-    def __init__(self, rule: Rule, pos: int) -> None:
-        self.rule = rule
-        self.pos = pos
+    rule: Rule
+    pos: int
 
 
-class Start(Token):
-    """A token indicating the start of a rule."""
+@dataclass(slots=True, match_args=True)
+class End:
+    """A token indicating the end of a rule.
 
-    __slots__ = ()
+    Arguments:
+        rule: name of the matched rule.
+        pos: start position in Unicode code points.
+    """
 
-    def __repr__(self) -> str:
-        return f"Start(rule={self.rule.name!r}, pos={self.pos})"
-
-
-class End(Token):
-    """A token indicating the end of a rule."""
-
-    __slots__ = ()
-
-    def __repr__(self) -> str:
-        return f"End(rule={self.rule.name!r}, pos={self.pos})"
+    rule: Rule
+    pos: int
 
 
-# TODO: don't use namedtuple
-
-
-class Span(NamedTuple):
+@dataclass(slots=True, match_args=True)
+class Span:
     """A half-open interval [start, end) into the input string.
 
     Represents a substring of the input, along with its start and end positions.
@@ -67,6 +60,21 @@ class Span(NamedTuple):
 
     def __str__(self) -> str:
         return self.text[self.start : self.end]
+
+    def __iter__(self) -> Iterator[str | int]:
+        return iter((self.text, self.start, self.end))
+
+    def __len__(self) -> int:
+        return 3
+
+    def __getitem__(self, index: int) -> str | int:
+        if index == 0:
+            return self.text
+        if index == 1:
+            return self.start
+        if index == 2:
+            return self.end
+        raise IndexError
 
     def as_str(self) -> str:
         """Return the slice of the source corresponding to this span."""
@@ -95,7 +103,8 @@ class Span(NamedTuple):
         return lines[start_line_number - 1 : end_line_number]
 
 
-class Position(NamedTuple):
+@dataclass(slots=True, match_args=True)
+class Position:
     """A position in a string as a Unicode codepoint offset.
 
     Provides utilities for determining line and column numbers.
@@ -103,6 +112,19 @@ class Position(NamedTuple):
 
     text: str
     pos: int
+
+    def __iter__(self) -> Iterator[str | int]:
+        return iter((self.text, self.pos))
+
+    def __len__(self) -> int:
+        return 2
+
+    def __getitem__(self, index: int) -> str | int:
+        if index == 0:
+            return self.text
+        if index == 1:
+            return self.pos
+        raise IndexError
 
     def line_col(self) -> tuple[int, int]:
         """Return the line and column number of this position.
