@@ -2,11 +2,6 @@
 
 https://pest.rs/book/examples/csv.html
 
-This example uses the same grammar and input as examples/csv/, but in a single
-file. It shows how you can include a grammar as a raw string instead of
-reading it from a file, and without worrying a double escaping special
-characters.
-
 Here's a copy of the pest book's license:
 
 https://github.com/pest-parser/book/blob/master/LICENSE-MIT
@@ -47,7 +42,7 @@ file = { SOI ~ (record ~ ("\r\n" | "\n"))* ~ EOI }
 # NOTE: This simple example grammar requires input CSV to include a trailing
 # `\r\n` or `\n`. Without it you will get a `PestParsingError`.
 
-UNPARSED_CSV = """\
+EXAMPLE_CSV = """\
 65279,1179403647,1463895090
 3.1415927,2.7182817,1.618034
 -40,-273.15
@@ -58,9 +53,8 @@ UNPARSED_CSV = """\
 parser = Parser.from_grammar(GRAMMAR)
 
 
-# "file" is the name of the rule to start from.
-# Raises a `PestParsingError` if `unparsed_file` fails to parse.
-parse_tree = parser.parse("file", UNPARSED_CSV).first()
+# Raises a `PestParsingError` if `text` fails to parse.
+parse_tree = parser.parse(start_rule="file", text=EXAMPLE_CSV).first()
 
 field_sum = 0.0
 record_count = 0

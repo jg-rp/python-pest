@@ -1,40 +1,65 @@
 """A translation of the INI example found in the pest book.
 
 https://pest.rs/book/examples/ini.html
+
+See LICENSE_PEST.txt.
 """
 
 import json
 from collections import defaultdict
-from enum import (
-    StrEnum,  # Requires Python 3.11+
-    auto,
-)
+from enum import StrEnum, auto
 
 from pest import Pair, Parser
 
-with open("examples/ini/ini.pest") as fd:
-    grammar = fd.read()
+GRAMMAR = r"""\
+file = {
+    SOI ~
+    ((section | property)? ~ NEWLINE)* ~
+    EOI
+}
 
-with open("examples/ini/example.ini", encoding="ascii") as fd:
-    unparsed_file = fd.read()
+char = { ASCII_ALPHANUMERIC | "." | "_" | "/" }
+name = @{ char+ }
+value = @{ char* }
+section = { "[" ~ name ~ "]" }
+property = { name ~ "=" ~ value }
 
-parser = Parser.from_grammar(grammar)
+WHITESPACE = _{ " " }
+"""
+
+EXAMPLE_INI = """\
+username = noha
+password = plain_text
+salt = NaCl
+
+[server_1]
+interface=eth0
+ip=127.0.0.1
+document_root=/var/www/example.org
+
+[empty_section]
+
+[second_server]
+document_root=/var/www/example.com
+ip=
+interface=eth1
+"""
+
+PARSER = Parser.from_grammar(GRAMMAR)
 
 
 # Optionally enumerate your grammar rules manually for better type checking and
 # autocomplete. We might add a codegen step to generate this automatically in
 # the future.
 class Rule(StrEnum):
-    """Rule names for our grammar."""
-
     FILE = auto()
     SECTION = auto()
     PROPERTY = auto()
     EOI = "EOI"
 
 
-# Raises a `PestParsingError` if `unparsed_file` fails to parse.
-file = parser.parse(Rule.FILE, unparsed_file).first()
+# Raises a `PestParsingError` if `text` fails to parse.
+file = PARSER.parse(start_rule=Rule.FILE, text=EXAMPLE_INI).first()
 
 properties: defaultdict[str, dict[str, str]] = defaultdict(dict)
 current_section_name = ""

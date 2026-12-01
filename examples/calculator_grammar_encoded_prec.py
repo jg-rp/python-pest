@@ -1,23 +1,132 @@
-"""Example parser with grammar encoded precedence for a calculator.
+"""An example parser and evaluator for arithmetic expressions."""
 
-If running this from the root of the Python pest repo, use
-`python -m examples.calculator.grammar_encoded`
-"""
-
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import StrEnum
 from math import factorial
-from operator import add, floordiv, mul, neg, sub
+from operator import add, mul, neg, sub
 
 from pest import Pair, Pairs, Parser
 
-from ._ast import Expression, InfixExpr, IntExpr, PostfixExpr, PrefixExpr, VarExpr
-from ._rule import Rule
+GRAMMAR = r"""
+// Calculator grammar with operator precedence encoded in the grammar itself.
+//
+// Precedence (lowest → highest):
+//   1. + -      (add_sub)
+//   2. * /      (mul_div)
+//   3. ^        (pow_expr)
+//   4. prefix   (negation)
+//   5. postfix  (factorial)
+//   6. primary  (numbers, variables, parentheses)
 
-with open("examples/calculator/grammar_encoded_prec.pest") as fd:
-    PARSER = Parser.from_grammar(fd.read())
+WHITESPACE  = _{ " " | "\t" | NEWLINE }
+
+program     =  { SOI ~ expr ~ EOI }
+expr        =  { add_sub }   // top-level expression
+
+add_sub     =  { mul_div ~ (add_op ~ mul_div)* }
+add_op      = _{ add | sub }
+  add       =  { "+" }
+  sub       =  { "-" }
+
+mul_div     =  { pow_expr ~ (mul_op ~ pow_expr)* }
+mul_op      = _{ mul | div }
+  mul       =  { "*" }
+  div       =  { "/" }
+
+pow_expr    =  { prefix ~ (pow_op ~ pow_expr)? } // right-associative
+pow_op      = _{ pow }
+  pow       =  { "^" }
+
+prefix      =  { (neg)* ~ postfix }
+  neg       =  { "-" }
+
+postfix     =  { primary ~ (fac)* }
+  fac       =  { "!" }
+
+primary     = _{ int | ident | "(" ~ expr ~ ")" }
+  int       = @{ (ASCII_NONZERO_DIGIT ~ ASCII_DIGIT* | "0") }
+  ident     = @{ ASCII_ALPHA+ }
+"""
+
+PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
+
+type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
+
+
+class Rule(StrEnum):
+    """Grammar rules."""
+
+    EOI = "EOI"
+    WHITESPACE = "WHITESPACE"
+    PROGRAM = "program"
+    EXPR = "expr"
+    ADD_SUB = "add_sub"
+    ADD_OP = "add_op"
+    ADD = "add"
+    SUB = "sub"
+    MUL_DIV = "mul_div"
+    MUL_OP = "mul_op"
+    MUL = "mul"
+    DIV = "div"
+    POW_EXPR = "pow_expr"
+    POW_OP = "pow_op"
+    POW = "pow"
+    PREFIX = "prefix"
+    NEG = "neg"
+    POSTFIX = "postfix"
+    FAC = "fac"
+    PRIMARY = "primary"
+    INT = "int"
+    IDENT = "ident"
 
 
 class CalculatorSyntaxError(Exception):
     """Exception raised when there is a syntax error in our calculator grammar."""
+
+
+@dataclass(slots=True)
+class VarExpr:
+    value: str
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return variables[self.value]
+
+
+@dataclass(slots=True)
+class IntExpr:
+    value: int
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.value
+
+
+@dataclass(slots=True)
+class PrefixExpr:
+    op: Callable[[int | float], int | float]
+    right: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.right.evaluate(variables))
+
+
+@dataclass(slots=True)
+class InfixExpr:
+    op: Callable[[int | float, int | float], int | float]
+    left: Expression
+    right: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.left.evaluate(variables), self.right.evaluate(variables))
+
+
+@dataclass(slots=True)
+class PostfixExpr:
+    op: Callable[[int | float], int | float]
+    left: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.left.evaluate(variables))
 
 
 def parse_program(pairs: Pairs) -> Expression:
@@ -63,12 +172,16 @@ def parse_mul_div(pair: Pair) -> Expression:
             raise CalculatorSyntaxError(f"unexpected structure in mul_div: {pair!r}")
 
 
+def _floordiv(left: int | float, right: int | float) -> int | float:
+    return left // right
+
+
 def parse_mul_div_inner(left: Expression, pairs: list[Pair]) -> Expression:
     match pairs:
         case []:
             return left
         case [op, right, *tail]:
-            func = mul if op.name == "mul" else floordiv
+            func = mul if op.name == "mul" else _floordiv
             right_expr = parse_pow_expr(right)
             new_left = InfixExpr(func, left, right_expr)
             return parse_mul_div_inner(new_left, tail)
@@ -138,7 +251,7 @@ def parse_postfix_inner(expr: Expression, pairs: list[Pair]) -> Expression:
         case []:
             return expr
         case [Pair(Rule.FAC), *tail]:
-            new_expr = PostfixExpr(factorial, expr)
+            new_expr = PostfixExpr(lambda n: factorial(int(n)), expr)
             return parse_postfix_inner(new_expr, tail)
         case _:
             raise CalculatorSyntaxError(f"unexpected remainder in postfix: {pairs}")
@@ -156,11 +269,17 @@ def parse_primary(pair: Pair) -> Expression:
             raise CalculatorSyntaxError(f"unexpected structure in primary: {pair!r}")
 
 
-def example() -> None:
-    pairs = PARSER.parse(Rule.PROGRAM, "-5 * x")
-    prog = parse_program(pairs)
-    print(prog.evaluate({"x": 42}))  # noqa: T201
+def parse(expression: str, parser: Parser = PARSER) -> Expression:
+    pairs = parser.parse(Rule.PROGRAM, expression)
+    return parse_program(pairs)
+
+
+def evaluate(
+    expression: str, variables: dict[str, float | int] | None = None
+) -> int | float:
+    prog = parse(expression)
+    return prog.evaluate(variables or {})
 
 
 if __name__ == "__main__":
-    example()
+    print(evaluate("-5 * x", {"x": 42}))

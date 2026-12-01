@@ -1,29 +1,69 @@
-"""Example precedence climbing parser for a calculator grammar.
+"""An example precedence climbing parser and evaluator for arithmetic expressions.
 
-The grammar, `./calculator.pest`, was copied from the pest book
-(https://pest.rs/book/precedence.html) and modified to support simple
-variables.
+The grammar is copied from the pest book with the addition of `ident`. See
+LICENSE_PEST.txt.
 
-Example:
-    pairs = parse(Rule.PROGRAM, "1 + 2 + x")
-    prog = parse_program(pairs)
-    print(prog.evaluate({"x": 42}))  # 45
-
-If running this from the root of the Python pest repo, use
-`python -m examples.calculator`
+https://pest.rs/book/precedence.html
 """
 
-from enum import IntEnum
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import IntEnum, StrEnum
 from math import factorial
-from operator import add, floordiv, mul, neg, sub
+from operator import add, mul, neg, sub
 
 from pest import Pair, Pairs, Parser, Stream
 
-from ._ast import Expression, InfixExpr, IntExpr, PostfixExpr, PrefixExpr, VarExpr
-from ._rule import Rule
+GRAMMAR = r"""
+WHITESPACE   =  _{ " " | "\t" | NEWLINE }
+  
+program      =   { SOI ~ expr ~ EOI }
+  expr       =   { prefix* ~ primary ~ postfix* ~ (infix ~ prefix* ~ primary ~ postfix* )* }
+    infix    =  _{ add | sub | mul | div | pow }
+      add    =   { "+" } // Addition
+      sub    =   { "-" } // Subtraction
+      mul    =   { "*" } // Multiplication
+      div    =   { "/" } // Division
+      pow    =   { "^" } // Exponentiation
+    prefix   =  _{ neg }
+      neg    =   { "-" } // Negation
+    postfix  =  _{ fac }
+      fac    =   { "!" } // Factorial
+    primary  =  _{ ident | int | "(" ~ expr ~ ")" }
+      int    =  @{ (ASCII_NONZERO_DIGIT ~ ASCII_DIGIT+ | ASCII_DIGIT) }
+      ident  =  @{ ASCII_ALPHA+ }
+"""
 
-with open("examples/calculator/calculator.pest") as fd:
-    PARSER = Parser.from_grammar(fd.read())
+PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
+
+type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
+
+
+class Rule(StrEnum):
+    """Grammar rules."""
+
+    EOI = "EOI"
+    WHITESPACE = "WHITESPACE"
+    PROGRAM = "program"
+    EXPR = "expr"
+    ADD_SUB = "add_sub"
+    ADD_OP = "add_op"
+    ADD = "add"
+    SUB = "sub"
+    MUL_DIV = "mul_div"
+    MUL_OP = "mul_op"
+    MUL = "mul"
+    DIV = "div"
+    POW_EXPR = "pow_expr"
+    POW_OP = "pow_op"
+    POW = "pow"
+    PREFIX = "prefix"
+    NEG = "neg"
+    POSTFIX = "postfix"
+    FAC = "fac"
+    PRIMARY = "primary"
+    INT = "int"
+    IDENT = "ident"
 
 
 class Precedence(IntEnum):
@@ -73,6 +113,50 @@ POSTFIX_OPERATORS = frozenset(
 
 class CalculatorSyntaxError(Exception):
     """Exception raised when there is a syntax error in our calculator grammar."""
+
+
+@dataclass(slots=True)
+class VarExpr:
+    value: str
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return variables[self.value]
+
+
+@dataclass(slots=True)
+class IntExpr:
+    value: int
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.value
+
+
+@dataclass(slots=True)
+class PrefixExpr:
+    op: Callable[[int | float], int | float]
+    right: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.right.evaluate(variables))
+
+
+@dataclass(slots=True)
+class InfixExpr:
+    op: Callable[[int | float, int | float], int | float]
+    left: Expression
+    right: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.left.evaluate(variables), self.right.evaluate(variables))
+
+
+@dataclass(slots=True)
+class PostfixExpr:
+    op: Callable[[int | float], int | float]
+    left: Expression
+
+    def evaluate(self, variables: dict[str, int | float]) -> int | float:
+        return self.op(self.left.evaluate(variables))
 
 
 def parse_program(program: Pairs) -> Expression:
@@ -182,6 +266,10 @@ def parse_prefix_expression(pair: Pair, pairs: Stream) -> PrefixExpr:
     raise CalculatorSyntaxError(f"unknown prefix operator {pair.text!r}")
 
 
+def _floordiv(left: int | float, right: int | float) -> int | float:
+    return left // right
+
+
 def parse_infix_expression(op: Pair, pairs: Stream, left: Expression) -> InfixExpr:
     precedence = PRECEDENCES.get(op.name, Precedence.LOWEST)
     right = parse_expr(pairs, precedence)
@@ -194,7 +282,7 @@ def parse_infix_expression(op: Pair, pairs: Stream, left: Expression) -> InfixEx
         case Pair(Rule.MUL):
             return InfixExpr(mul, left, right)
         case Pair(Rule.DIV):
-            return InfixExpr(floordiv, left, right)
+            return InfixExpr(_floordiv, left, right)
         case Pair(Rule.POW):
             return InfixExpr(pow, left, right)
         case _:
@@ -203,7 +291,7 @@ def parse_infix_expression(op: Pair, pairs: Stream, left: Expression) -> InfixEx
 
 def parse_postfix_expression(op: Pair, left: Expression) -> PostfixExpr:
     if op.name == Rule.FAC:
-        return PostfixExpr(factorial, left)
+        return PostfixExpr(lambda n: factorial(int(n)), left)
 
     raise CalculatorSyntaxError(f"unknown postfix operator {op.text!r}")
 
@@ -220,11 +308,17 @@ def parse_primary(pair: Pair) -> Expression:
             raise CalculatorSyntaxError(f"unexpected {pair.text!r}")
 
 
-def example() -> None:
-    pairs = PARSER.parse(Rule.PROGRAM, "1 + 2 + x")
-    prog = parse_program(pairs)
-    print(prog.evaluate({"x": 42}))  # noqa: T201
+def parse(expression: str, parser: Parser = PARSER) -> Expression:
+    pairs = parser.parse(Rule.PROGRAM, expression)
+    return parse_program(pairs)
+
+
+def evaluate(
+    expression: str, variables: dict[str, float | int] | None = None
+) -> int | float:
+    prog = parse(expression)
+    return prog.evaluate(variables or {})
 
 
 if __name__ == "__main__":
-    example()
+    print(evaluate("1 + 2 + x", {"x": 42}))
