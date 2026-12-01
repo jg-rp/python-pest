@@ -3,7 +3,11 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Generator
 
+from ._stack import Stack
+
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from .grammar._nodes import Rule
     from .pairs import Pair
 
@@ -20,11 +24,9 @@ class State:
         "neg_pred_depth",
         "pos_history",
         "pos",
-        "rule_stack_history",
         "rule_stack",
         "rules",
         "source",
-        "stack_history",
         "stack",
         "tags",
     )
@@ -37,13 +39,8 @@ class State:
         self.pos_history: list[int] = []
 
         self.rule_stack: list[Rule] = []
-        self.rule_stack_history: list[list[Rule]] = []
-
-        self.stack: list[str] = []
-        self.stack_history: list[list[str]] = []
-
+        self.stack: Stack[str] | None = None
         self.atomic_depth: int = 0
-
         self.tags: list[str] = []
 
         self._trivia = "WHITESPACE" in rules or "COMMENT" in rules
@@ -58,29 +55,36 @@ class State:
 
     def checkpoint(self) -> None:
         self.pos_history.append(self.pos)
-        self.rule_stack_history.append(list(self.rule_stack))
-        self.stack_history.append(list(self.stack))
+        if self.stack is not None:
+            self.stack.checkpoint()
 
     def ok(self) -> None:
         self.pos_history.pop()
-        self.rule_stack_history.pop()
-        self.stack_history.pop()
+        if self.stack is not None:
+            self.stack.ok()
 
     def restore(self) -> None:
         self.pos = self.pos_history.pop()
-        self.rule_stack = self.rule_stack_history.pop()
-        self.stack = self.stack_history.pop()
+        if self.stack is not None:
+            self.stack.restore()
 
     def push(self, value: str) -> None:
+        if self.stack is None:
+            self.stack = Stack()
         self.stack.append(value)
 
     def drop(self) -> None:
-        self.stack.pop()
+        if self.stack is not None:
+            self.stack.pop()
 
     def peek(self) -> str | None:
         return self.stack[-1] if self.stack else None
 
-    def peek_slice(self, start: int | None = None, end: int | None = None) -> list[str]:
+    def peek_slice(
+        self, start: int | None = None, end: int | None = None
+    ) -> Sequence[str]:
+        if self.stack is None:
+            return []
         if start is None and end is None:
             return self.stack[:]
         return self.stack[slice(start, end)]

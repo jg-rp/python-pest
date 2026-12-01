@@ -74,16 +74,14 @@ class Choice:
         return " | ".join(str(e) for e in self.expressions)
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
-        children: list[Pair] = []
-
         for expr in self.expressions:
             state.checkpoint()
+            children: list[Pair] = []
             if expr.parse(state, children):
                 state.ok()
                 pairs.extend(children)
                 return True
 
-            children.clear()
             state.restore()
 
         return False
@@ -257,6 +255,9 @@ class PeekAll:
         return f"{tag_}PEEK_ALL"
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
+        if state.stack is None:
+            return True
+
         pos = state.pos
         length = len(state.stack)
         children: list[Pair] = []
@@ -310,6 +311,9 @@ class Pop:
         return f"{tag_}POP"
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
+        if state.stack is None:
+            return False
+
         peeked = state.peek()
 
         if peeked is not None and state.source.startswith(peeked, state.pos):
@@ -332,6 +336,9 @@ class PopAll:
         return f"{tag_}PEEK_ALL"
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
+        if state.stack is None:
+            return True
+
         pos = state.pos
         children: list[Pair] = []
         length = len(state.stack)
@@ -449,10 +456,9 @@ class Repeat:
         return f"{self.expr}*"
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
-        children: list[Pair] = []
-
         while True:
             state.checkpoint()
+            children: list[Pair] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -461,7 +467,6 @@ class Repeat:
             state.ok()
             state.parse_trivia(children)
             pairs.extend(children)
-            children.clear()
 
         return True
 
@@ -479,22 +484,18 @@ class RepeatExact:
             return True
 
         accumulator: list[Pair] = []
-        children: list[Pair] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
-            state.checkpoint()
+            children: list[Pair] = []
 
             if not self.expr.parse(state, children):
-                state.restore()
                 break
 
-            state.ok()
             state.parse_trivia(children)
             accumulator.extend(children)
-            children.clear()
             match_count += 1
 
             if match_count >= self.n:
@@ -522,29 +523,25 @@ class RepeatMax:
             return True
 
         accumulator: list[Pair] = []
-        children: list[Pair] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
-            state.checkpoint()
+            children: list[Pair] = []
 
             if not self.expr.parse(state, children):
-                state.restore()
                 break
 
-            state.ok()
             accumulator.extend(children)
-            children.clear()
             match_count += 1
 
             if match_count >= self.n:
                 break
 
+            children = []
             state.parse_trivia(children)
             accumulator.extend(children)
-            children.clear()
 
         if match_count <= self.n:
             pairs.extend(accumulator)
@@ -565,13 +562,13 @@ class RepeatMin:
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
         accumulator: list[Pair] = []
-        children: list[Pair] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
             state.checkpoint()
+            children: list[Pair] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -580,7 +577,6 @@ class RepeatMin:
             state.ok()
             state.parse_trivia(children)
             accumulator.extend(children)
-            children.clear()
             match_count += 1
 
         if match_count >= self.n:
@@ -603,13 +599,13 @@ class RepeatMinMax:
 
     def parse(self, state: State, pairs: list[Pair]) -> bool:
         accumulator: list[Pair] = []
-        children: list[Pair] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
             state.checkpoint()
+            children: list[Pair] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -618,7 +614,6 @@ class RepeatMinMax:
             state.ok()
             state.parse_trivia(children)
             accumulator.extend(children)
-            children.clear()
             match_count += 1
 
             if match_count >= self.n:
@@ -652,10 +647,10 @@ class RepeatOnce:
         state.ok()
         state.parse_trivia(children)
         pairs.extend(children)
-        children.clear()
 
         while True:
             state.checkpoint()
+            children = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -664,7 +659,6 @@ class RepeatOnce:
             state.ok()
             state.parse_trivia(children)
             pairs.extend(children)
-            children.clear()
 
         return True
 
@@ -715,15 +709,12 @@ class Rule:
             return True
 
         if modifier & ATOMIC:
-            effective_rule: Rule | None
+            effective_rule: Rule | None = None
 
-            match self.expr:
-                case Rule():
-                    effective_rule = self.expr
-                case Ident():
-                    effective_rule = state.rules.get(self.expr.name)
-                case _:
-                    effective_rule = None
+            if type(self.expr) is Rule:
+                effective_rule = self.expr
+            elif type(self.expr) is Ident:
+                effective_rule = state.rules.get(self.expr.name)
 
             if not effective_rule or not effective_rule.modifier & (
                 NONATOMIC | COMPOUND
@@ -755,6 +746,7 @@ class Sequence_:  # noqa: N801
     def parse(self, state: State, pairs: list[Pair]) -> bool:
         children: list[Pair] = []
 
+        # TODO: avoid enumerate in hot path
         for i, expr in enumerate(self.expressions):
             if not expr.parse(state, children):
                 return False

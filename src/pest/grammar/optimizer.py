@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from itertools import repeat
-from typing import Callable
+from typing import Callable, cast
 
 import regex
 
@@ -70,9 +70,39 @@ class Optimizer:
                 rule, expr=self.map_bottom_up(rule.expr, self._squash_choice)
             )
 
+        # for name, rule in self.rules.items():
+        #     self.rules[name] = replace(
+        #         rule, expr=self.map_bottom_up(rule.expr, self._range_regex)
+        #     )
+
         for name, rule in self.rules.items():
             self.rules[name] = replace(
-                rule, expr=self.map_bottom_up(rule.expr, self._negated_regex_any)
+                rule, expr=self.map_bottom_up(rule.expr, self._rep_neg_regex_any)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._redundant_group)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._neg_regex_any)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._squash_regex_sequence)
+            )
+
+        whitespace = self.rules.get("WHITESPACE")
+        if (
+            whitespace
+            and isinstance(whitespace.expr, Regex)
+            and not whitespace.expr.pattern.pattern.endswith("+")
+        ):
+            whitespace.expr.pattern = regex.compile(
+                f"{whitespace.expr.pattern.pattern}+"
             )
 
         return self.rules
@@ -209,7 +239,21 @@ class Optimizer:
 
         return Regex(pattern=regex.compile("(?:" + "|".join(parts) + ")"))
 
-    def _negated_regex_any(self, expression: Expression) -> Expression:
+    def _range_regex(self, expression: Expression) -> Expression:
+        match expression:
+            case Range(start=start, stop=stop):
+                return Regex(
+                    pattern=regex.compile(
+                        f"[{regex.escape(start)}-{regex.escape(stop)}]"
+                    )
+                )
+
+            case _:
+                pass
+
+        return expression
+
+    def _rep_neg_regex_any(self, expression: Expression) -> Expression:
         match expression:
             case Repeat(
                 expr=Group(
@@ -225,6 +269,54 @@ class Optimizer:
                 )
             ):
                 return Regex(pattern=regex.compile(rf"(?:(?!{pattern.pattern}).)*"))
+
+            case _:
+                pass
+
+        return expression
+
+    def _neg_regex_any(self, expression: Expression) -> Expression:
+        match expression:
+            case Sequence_(
+                expressions=[
+                    NegativePredicate(expr=Regex(pattern=pattern)),
+                    Any() | Ident(name="ANY"),
+                ]
+            ):
+                return Regex(pattern=regex.compile(rf"(?:(?!{pattern.pattern}).)"))
+
+            case _:
+                pass
+
+        return expression
+
+    def _redundant_group(self, expression: Expression) -> Expression:
+        match expression:
+            case Group(expr=expr, tag=tag):
+                if not tag:
+                    return expr
+
+            case _:
+                pass
+
+        return expression
+
+    def _squash_regex_sequence(self, expression: Expression) -> Expression:
+        match expression:
+            case Sequence_(expressions=expressions) if all(
+                isinstance(e, Regex) for e in expressions
+            ):
+                expressions = cast("list[Regex]", expressions)
+                patterns: list[str] = []
+
+                for expr in expressions:
+                    pattern = expr.pattern.pattern
+                    if pattern.startswith("(?:"):
+                        patterns.append(pattern)
+                    else:
+                        patterns.append(f"(?:{pattern})")
+
+                return Regex(pattern=regex.compile("(?:" + "".join(patterns) + ")"))
 
             case _:
                 pass
