@@ -6,7 +6,7 @@ from enum import StrEnum
 from math import factorial
 from operator import add, mul, neg, sub
 
-from pest import Pair, Pairs, Parser
+from pest import Pair, Pairs, Parser, Rule
 
 GRAMMAR = r"""
 // Calculator grammar with operator precedence encoded in the grammar itself.
@@ -54,7 +54,7 @@ PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
 type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
 
 
-class Rule(StrEnum):
+class Rules(StrEnum):
     """Grammar rules."""
 
     EOI = "EOI"
@@ -129,28 +129,28 @@ class PostfixExpr:
         return self.op(self.left.evaluate(variables))
 
 
-def parse_program(pairs: Pairs) -> Expression:
+def parse_program(pairs: Pairs[Rule]) -> Expression:
     return parse_expr(pairs.first().inner().first())
 
 
-def parse_expr(pair: Pair) -> Expression:
+def parse_expr(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.EXPR, [expr]):
+        case Pair(Rules.EXPR, [expr]):
             return parse_add_sub(expr)
         case _:
             raise CalculatorSyntaxError(f"expected program, got {pair!r}")
 
 
-def parse_add_sub(pair: Pair) -> Expression:
+def parse_add_sub(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.ADD_SUB, [first, *rest]):
+        case Pair(Rules.ADD_SUB, [first, *rest]):
             left = parse_mul_div(first)
             return parse_add_sub_inner(left, rest)
         case _:
             raise CalculatorSyntaxError(f"unexpected structure in add_sub: {pair!r}")
 
 
-def parse_add_sub_inner(left: Expression, pairs: list[Pair]) -> Expression:
+def parse_add_sub_inner(left: Expression, pairs: list[Pair[Rule]]) -> Expression:
     match pairs:
         case []:
             return left
@@ -163,9 +163,9 @@ def parse_add_sub_inner(left: Expression, pairs: list[Pair]) -> Expression:
             raise CalculatorSyntaxError(f"unexpected remainder in add_sub: {pairs}")
 
 
-def parse_mul_div(pair: Pair) -> Expression:
+def parse_mul_div(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.MUL_DIV, [first, *rest]):
+        case Pair(Rules.MUL_DIV, [first, *rest]):
             left = parse_pow_expr(first)
             return parse_mul_div_inner(left, rest)
         case _:
@@ -176,7 +176,7 @@ def _floordiv(left: int | float, right: int | float) -> int | float:
     return left // right
 
 
-def parse_mul_div_inner(left: Expression, pairs: list[Pair]) -> Expression:
+def parse_mul_div_inner(left: Expression, pairs: list[Pair[Rule]]) -> Expression:
     match pairs:
         case []:
             return left
@@ -189,24 +189,24 @@ def parse_mul_div_inner(left: Expression, pairs: list[Pair]) -> Expression:
             raise CalculatorSyntaxError(f"unexpected remainder in mul_div: {pairs}")
 
 
-def parse_pow_expr(pair: Pair) -> Expression:
+def parse_pow_expr(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.POW_EXPR, [Pair(Rule.PREFIX)]):
+        case Pair(Rules.POW_EXPR, [Pair(Rules.PREFIX)]):
             return parse_prefix(pair.inner().first())
-        case Pair(Rule.POW_EXPR, [first, *rest]):
+        case Pair(Rules.POW_EXPR, [first, *rest]):
             left = parse_prefix(first)
             return parse_pow_expr_inner(left, rest)
         case _:
             raise CalculatorSyntaxError(f"unexpected structure in pow_expr: {pair!r}")
 
 
-def parse_pow_expr_inner(left: Expression, pairs: list[Pair]) -> Expression:
+def parse_pow_expr_inner(left: Expression, pairs: list[Pair[Rule]]) -> Expression:
     match pairs:
-        case [Pair(Rule.POW), right]:
+        case [Pair(Rules.POW), right]:
             right_expr = parse_pow_expr(right)
             return InfixExpr(pow, left, right_expr)
 
-        case [Pair(Rule.POW), right, *tail]:
+        case [Pair(Rules.POW), right, *tail]:
             right_expr = parse_pow_expr(right)
             expr = InfixExpr(pow, left, right_expr)
             return parse_pow_expr_inner(expr, tail)
@@ -215,20 +215,20 @@ def parse_pow_expr_inner(left: Expression, pairs: list[Pair]) -> Expression:
             raise CalculatorSyntaxError(f"unexpected remainder in pow_expr: {pairs}")
 
 
-def parse_prefix(pair: Pair) -> Expression:
+def parse_prefix(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.PREFIX, [Pair(Rule.POSTFIX)]):
+        case Pair(Rules.PREFIX, [Pair(Rules.POSTFIX)]):
             return parse_postfix(pair.inner().first())
-        case Pair(Rule.PREFIX, [Pair(Rule.NEG), *rest]):
+        case Pair(Rules.PREFIX, [Pair(Rules.NEG), *rest]):
             expr = parse_prefix_inner(rest)
             return PrefixExpr(neg, expr)
         case _:
             raise CalculatorSyntaxError(f"unexpected structure in prefix: {pair!r}")
 
 
-def parse_prefix_inner(pairs: list[Pair]) -> Expression:
+def parse_prefix_inner(pairs: list[Pair[Rule]]) -> Expression:
     match pairs:
-        case [Pair(Rule.NEG), *rest]:
+        case [Pair(Rules.NEG), *rest]:
             expr = parse_prefix_inner(rest)
             return PrefixExpr(neg, expr)
         case [postfix]:
@@ -237,40 +237,40 @@ def parse_prefix_inner(pairs: list[Pair]) -> Expression:
             raise CalculatorSyntaxError(f"unexpected remainder in prefix: {pairs}")
 
 
-def parse_postfix(pair: Pair) -> Expression:
+def parse_postfix(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.POSTFIX, [first, *rest]):
+        case Pair(Rules.POSTFIX, [first, *rest]):
             expr = parse_primary(first)
             return parse_postfix_inner(expr, rest)
         case _:
             raise CalculatorSyntaxError(f"unexpected structure in postfix: {pair!r}")
 
 
-def parse_postfix_inner(expr: Expression, pairs: list[Pair]) -> Expression:
+def parse_postfix_inner(expr: Expression, pairs: list[Pair[Rule]]) -> Expression:
     match pairs:
         case []:
             return expr
-        case [Pair(Rule.FAC), *tail]:
+        case [Pair(Rules.FAC), *tail]:
             new_expr = PostfixExpr(lambda n: factorial(int(n)), expr)
             return parse_postfix_inner(new_expr, tail)
         case _:
             raise CalculatorSyntaxError(f"unexpected remainder in postfix: {pairs}")
 
 
-def parse_primary(pair: Pair) -> Expression:
+def parse_primary(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.INT):
+        case Pair(Rules.INT):
             return IntExpr(int(pair.text))
-        case Pair(Rule.IDENT):
+        case Pair(Rules.IDENT):
             return VarExpr(pair.text)
-        case Pair(Rule.EXPR, [inner]):
+        case Pair(Rules.EXPR, [inner]):
             return parse_add_sub(inner)
         case _:
             raise CalculatorSyntaxError(f"unexpected structure in primary: {pair!r}")
 
 
 def parse(expression: str, parser: Parser = PARSER) -> Expression:
-    pairs = parser.parse(Rule.PROGRAM, expression)
+    pairs = parser.parse(Rules.PROGRAM, expression)
     return parse_program(pairs)
 
 

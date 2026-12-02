@@ -11,7 +11,7 @@ from enum import (
     auto,
 )
 
-from pest import Pair, Parser
+from pest import Pair, Parser, Rule
 
 GRAMMAR = r"""
 WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
@@ -62,7 +62,7 @@ EXAMPLE_JSON = r"""
 PARSER = Parser.from_grammar(GRAMMAR)
 
 
-class Rule(StrEnum):
+class Rules(StrEnum):
     JSON = auto()
     OBJECT = auto()
     ARRAY = auto()
@@ -125,13 +125,13 @@ class JSONNull:
 
 def parse_json_file(data: str) -> JSONValue:
     """Parse JSON data using a pest grammar."""
-    json_ = PARSER.parse(Rule.JSON, data).first()
+    json_ = PARSER.parse(Rules.JSON, data).first()
     return parse_json_value(json_)
 
 
-def parse_json_value(pair: Pair) -> JSONValue:
+def parse_json_value(pair: Pair[Rule]) -> JSONValue:
     match pair:
-        case Pair(Rule.OBJECT, pairs):
+        case Pair(Rules.OBJECT, pairs):
             return JSONObject(
                 [
                     (
@@ -141,15 +141,15 @@ def parse_json_value(pair: Pair) -> JSONValue:
                     for k, v in pairs
                 ]
             )
-        case Pair(Rule.ARRAY, inner):
+        case Pair(Rules.ARRAY, inner):
             return JSONArray([parse_json_value(v) for v in inner])
-        case Pair(Rule.STRING, [inner]):
+        case Pair(Rules.STRING, [inner]):
             return JSONString(inner.text)
-        case Pair(Rule.NUMBER):
+        case Pair(Rules.NUMBER):
             return JSONNumber(float(pair.text))
-        case Pair(Rule.BOOLEAN):
+        case Pair(Rules.BOOLEAN):
             return JSONBool(pair.text == "true")
-        case Pair(Rule.NULL):
+        case Pair(Rules.NULL):
             return JSONNull()
         case _:
             raise Exception(f"unexpected rule {pair.name!r}")

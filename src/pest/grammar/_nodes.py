@@ -59,7 +59,7 @@ class Any:
     def __str__(self) -> str:
         return "ANY"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.pos < len(state.source):
             state.pos += 1
             return True
@@ -73,10 +73,10 @@ class Choice:
     def __str__(self) -> str:
         return " | ".join(str(e) for e in self.expressions)
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         for expr in self.expressions:
             state.checkpoint()
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
             if expr.parse(state, children):
                 state.ok()
                 pairs.extend(children)
@@ -94,7 +94,7 @@ class CIString:
     def __str__(self) -> str:
         return f"^{json.dumps(self.value)}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if (
             state.source[state.pos : state.pos + len(self.value)].lower()
             == self.value.lower()
@@ -113,7 +113,7 @@ class Drop:
     def __str__(self) -> str:
         return "DROP"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.stack:
             state.stack.pop()
             return True
@@ -129,7 +129,7 @@ class EndOfInput:
     def __str__(self) -> str:
         return "EOI"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         return state.pos >= len(state.source)
 
 
@@ -142,7 +142,7 @@ class Group:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}({self.expr})"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if self.tag:
             with state.tag(self.tag):
                 return self.expr.parse(state, pairs)
@@ -158,7 +158,7 @@ class Ident:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}{self.name}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         rule = state.rules[self.name]
 
         if self.tag:
@@ -177,7 +177,7 @@ class NegativePredicate:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}!{self.expr}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         state.checkpoint()
         state.neg_pred_depth += 1
         matched = self.expr.parse(state, [])
@@ -212,9 +212,9 @@ class Optional:
     def __str__(self) -> str:
         return f"{self.expr}?"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         state.checkpoint()
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
 
         if self.expr.parse(state, children):
             state.ok()
@@ -233,7 +233,7 @@ class Peek:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PEEK"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         peeked = state.peek()
 
         if peeked is not None and state.source.startswith(peeked, state.pos):
@@ -254,13 +254,13 @@ class PeekAll:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PEEK_ALL"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.stack is None:
             return True
 
         pos = state.pos
         length = len(state.stack)
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
 
         for i, literal in enumerate(reversed(state.stack)):
             if not state.source.startswith(literal, pos):
@@ -287,7 +287,7 @@ class PeekSlice:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PEEK[{self.start or ''}..{self.stop or ''}]"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         pos = state.pos
 
         for literal in state.peek_slice(self.start, self.stop):
@@ -310,7 +310,7 @@ class Pop:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}POP"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.stack is None:
             return False
 
@@ -335,12 +335,12 @@ class PopAll:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PEEK_ALL"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.stack is None:
             return True
 
         pos = state.pos
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
         length = len(state.stack)
 
         for i, literal in enumerate(reversed(state.stack)):
@@ -368,7 +368,7 @@ class PositivePredicate:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}&{self.expr}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         state.checkpoint()
         matched = self.expr.parse(state, [])
         state.restore()
@@ -384,9 +384,9 @@ class Push:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PUSH( {self.expr} )"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         start = state.pos
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
 
         if not self.expr.parse(state, children):
             return False
@@ -405,7 +405,7 @@ class PushLiteral:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}PUSH({json.dumps(self.value)})"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         state.push(self.value)
         return True
 
@@ -420,7 +420,7 @@ class Range:
         tag_ = f"#{self.tag}=" if self.tag else ""
         return f"{tag_}{self.start!r}..{self.stop!r}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.pos >= len(state.source):
             return False
 
@@ -441,7 +441,7 @@ class Regex:
     def __str__(self) -> str:
         return f"`{self.pattern.pattern}`"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if match := self.pattern.match(state.source, pos=state.pos):  # pyright: ignore[reportUnknownMemberType]
             state.pos = match.end()
             return True
@@ -455,10 +455,10 @@ class Repeat:
     def __str__(self) -> str:
         return f"{self.expr}*"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         while True:
             state.checkpoint()
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -479,17 +479,17 @@ class RepeatExact:
     def __str__(self) -> str:
         return f"{self.expr}{{{self.n}}}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if self.n <= 0:
             return True
 
-        accumulator: list[Pair] = []
+        accumulator: list[Pair[Rule]] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
 
             if not self.expr.parse(state, children):
                 break
@@ -518,17 +518,17 @@ class RepeatMax:
     def __str__(self) -> str:
         return f"{self.expr}{{,{self.n}}}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if self.n <= 0:
             return True
 
-        accumulator: list[Pair] = []
+        accumulator: list[Pair[Rule]] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
 
             if not self.expr.parse(state, children):
                 break
@@ -560,15 +560,15 @@ class RepeatMin:
     def __str__(self) -> str:
         return f"{self.expr}{{{self.n},}}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
-        accumulator: list[Pair] = []
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
+        accumulator: list[Pair[Rule]] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
             state.checkpoint()
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -597,15 +597,15 @@ class RepeatMinMax:
     def __str__(self) -> str:
         return f"{self.expr}{{{self.m},{self.n}}}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
-        accumulator: list[Pair] = []
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
+        accumulator: list[Pair[Rule]] = []
         match_count = 0
 
         state.checkpoint()
 
         while True:
             state.checkpoint()
-            children: list[Pair] = []
+            children: list[Pair[Rule]] = []
 
             if not self.expr.parse(state, children):
                 state.restore()
@@ -635,8 +635,8 @@ class RepeatOnce:
     def __str__(self) -> str:
         return f"{self.expr}+"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
-        children: list[Pair] = []
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
+        children: list[Pair[Rule]] = []
 
         state.checkpoint()
 
@@ -668,16 +668,14 @@ class Rule:
     name: str
     expr: Expression = field(repr=False)
     modifier: int = field(repr=True)
-    doc: list[str] = field(repr=False)
 
     def __str__(self) -> str:
-        doc_ = "".join(f"///{line}\n" for line in self.doc) if self.doc else ""
         modifier_ = modifier_to_str(self.modifier)
-        return f"{doc_}{self.name} = {modifier_}{{ {self.expr} }}"
+        return f"{self.name} = {modifier_}{{ {self.expr} }}"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         start = state.pos
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
         state.rule_stack.append(self)
         modifier = self.modifier
 
@@ -726,6 +724,7 @@ class Rule:
             Pair(
                 input_=state.source,
                 rule=self,
+                rule_name=self.name,
                 start=start,
                 end=state.pos,
                 children=children,
@@ -743,8 +742,8 @@ class Sequence_:  # noqa: N801
     def __str__(self) -> str:
         return " ~ ".join(str(e) for e in self.expressions)
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
-        children: list[Pair] = []
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
+        children: list[Pair[Rule]] = []
 
         # TODO: avoid enumerate in hot path
         for i, expr in enumerate(self.expressions):
@@ -765,7 +764,7 @@ class StartOfInput:
     def __str__(self) -> str:
         return "SOI"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         return state.pos == 0
 
 
@@ -776,7 +775,7 @@ class String:
     def __str__(self) -> str:
         return json.dumps(self.value)
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         if state.source.startswith(self.value, state.pos):
             state.pos += len(self.value)
             return True
@@ -794,7 +793,7 @@ class SkipUntil:
         strings = " | ".join(f'"{s}"' for s in _subs)
         return f"(!({strings}) ~ ANY)*"
 
-    def parse(self, state: State, pairs: list[Pair]) -> bool:
+    def parse(self, state: State, pairs: list[Pair[Rule]]) -> bool:
         s = state.source
         best_index = len(s)
 

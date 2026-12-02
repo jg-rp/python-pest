@@ -86,11 +86,9 @@ class Grammar:
         rules: dict[str, Rule] = {}
 
         while self.kind() != TOKEN_EOF:
-            rule_doc: list[str] = []
-
             while self.kind() == TOKEN_RULE_DOC:
                 self.pos += 1
-                rule_doc.append(token_value(self.eat(TOKEN_COMMENT_TEXT), self.source))
+                self.eat(TOKEN_COMMENT_TEXT)
 
             rule_name_token = self.eat(TOKEN_IDENTIFIER)
             rule_name = token_value(rule_name_token, self.source)
@@ -108,7 +106,6 @@ class Grammar:
                 name=rule_name,
                 expr=expression,
                 modifier=rule_modifier,
-                doc=rule_doc,
             )
 
         return rules, grammar_doc
@@ -282,7 +279,6 @@ class Grammar:
                 name="EOI",
                 expr=EndOfInput(tag=tag),
                 modifier=0,
-                doc=[],
             )
 
         raise PestGrammarSyntaxError(

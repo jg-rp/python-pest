@@ -13,7 +13,7 @@ from math import factorial
 from operator import add, mul, neg, sub
 from typing import ClassVar
 
-from pest import Pair, Parser, PrattParser
+from pest import EitherRule, Pair, Parser, PrattParser
 
 GRAMMAR = r"""
 WHITESPACE   =  _{ " " | "\t" | NEWLINE }
@@ -40,7 +40,7 @@ PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
 type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
 
 
-class Rule(StrEnum):
+class Rules(StrEnum):
     """Grammar rules."""
 
     EOI = "EOI"
@@ -119,19 +119,19 @@ def _floordiv(left: int | float, right: int | float) -> int | float:
     return left // right
 
 
-class CalculatorParser(PrattParser[Expression]):
+class CalculatorParser(PrattParser[Expression, EitherRule]):
     """Example Pratt parser for a calculator grammar."""
 
-    PREFIX_OPS: ClassVar[dict[str, int]] = {Rule.NEG: 6}
+    PREFIX_OPS: ClassVar[dict[str, int]] = {Rules.NEG: 6}
 
-    POSTFIX_OPS: ClassVar[dict[str, int]] = {Rule.FAC: 7}
+    POSTFIX_OPS: ClassVar[dict[str, int]] = {Rules.FAC: 7}
 
     INFIX_OPS: ClassVar[dict[str, tuple[int, bool]]] = {
-        Rule.ADD: (3, PrattParser.LEFT_ASSOC),
-        Rule.SUB: (3, PrattParser.LEFT_ASSOC),
-        Rule.MUL: (4, PrattParser.LEFT_ASSOC),
-        Rule.DIV: (4, PrattParser.LEFT_ASSOC),
-        Rule.POW: (5, PrattParser.RIGHT_ASSOC),
+        Rules.ADD: (3, PrattParser.LEFT_ASSOC),
+        Rules.SUB: (3, PrattParser.LEFT_ASSOC),
+        Rules.MUL: (4, PrattParser.LEFT_ASSOC),
+        Rules.DIV: (4, PrattParser.LEFT_ASSOC),
+        Rules.POW: (5, PrattParser.RIGHT_ASSOC),
     }
 
     def __init__(self, parser: Parser = PARSER) -> None:
@@ -139,41 +139,43 @@ class CalculatorParser(PrattParser[Expression]):
         self.parser = parser
 
     def parse(self, program: str) -> Expression:
-        pairs = self.parser.parse(Rule.PROGRAM, program)
+        pairs = self.parser.parse(Rules.PROGRAM, program)
         return self.parse_expr(pairs.first().inner().first().stream())
 
-    def parse_primary(self, pair: Pair) -> Expression:
+    def parse_primary(self, pair: Pair[EitherRule]) -> Expression:
         match pair:
-            case Pair(Rule.INT):
+            case Pair(Rules.INT):
                 return IntExpr(int(pair.text))
-            case Pair(Rule.IDENT):
+            case Pair(Rules.IDENT):
                 return VarExpr(pair.text)
-            case Pair(Rule.EXPR):
+            case Pair(Rules.EXPR):
                 return self.parse_expr(pair.stream())
             case _:
                 raise CalculatorSyntaxError(f"unexpected {pair.text!r}")
 
-    def parse_prefix(self, op: Pair, rhs: Expression) -> Expression:
-        if op.name == Rule.NEG:
+    def parse_prefix(self, op: Pair[EitherRule], rhs: Expression) -> Expression:
+        if op.name == Rules.NEG:
             return PrefixExpr(neg, rhs)
         raise CalculatorSyntaxError(f"unknown prefix operator {op.text!r}")
 
-    def parse_postfix(self, lhs: Expression, op: Pair) -> Expression:
-        if op.name == Rule.FAC:
+    def parse_postfix(self, lhs: Expression, op: Pair[EitherRule]) -> Expression:
+        if op.name == Rules.FAC:
             return PostfixExpr(lambda n: factorial(int(n)), lhs)
         raise CalculatorSyntaxError(f"unknown postfix operator {op.text!r}")
 
-    def parse_infix(self, lhs: Expression, op: Pair, rhs: Expression) -> Expression:
+    def parse_infix(
+        self, lhs: Expression, op: Pair[EitherRule], rhs: Expression
+    ) -> Expression:
         match op.name:
-            case Rule.ADD:
+            case Rules.ADD:
                 return InfixExpr(add, lhs, rhs)
-            case Rule.SUB:
+            case Rules.SUB:
                 return InfixExpr(sub, lhs, rhs)
-            case Rule.MUL:
+            case Rules.MUL:
                 return InfixExpr(mul, lhs, rhs)
-            case Rule.DIV:
+            case Rules.DIV:
                 return InfixExpr(_floordiv, lhs, rhs)
-            case Rule.POW:
+            case Rules.POW:
                 return InfixExpr(pow, lhs, rhs)
             case _:
                 raise CalculatorSyntaxError(f"unknown infix operator {op.text!r}")

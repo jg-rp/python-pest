@@ -33,8 +33,10 @@ def parse(request: pytest.FixtureRequest) -> Callable[[str], Expression]:
     ],
 )
 def test_simple_literals(
-    parse: Callable[[str], Expression], source: str, expected: int
-):
+    parse: Callable[[str], Expression],
+    source: str,
+    expected: int,
+) -> None:
     expr = parse(source)
     assert isinstance(expr, IntExpr)
     assert expr.evaluate({}) == expected
@@ -52,8 +54,10 @@ def test_simple_literals(
     ],
 )
 def test_basic_arithmetic(
-    parse: Callable[[str], Expression], source: str, expected: int
-):
+    parse: Callable[[str], Expression],
+    source: str,
+    expected: int,
+) -> None:
     assert parse(source).evaluate({}) == expected
 
 
@@ -68,8 +72,10 @@ def test_basic_arithmetic(
     ],
 )
 def test_prefix_and_postfix(
-    parse: Callable[[str], Expression], source: str, expected: int
-):
+    parse: Callable[[str], Expression],
+    source: str,
+    expected: int,
+) -> None:
     assert parse(source).evaluate({}) == expected
 
 
@@ -82,8 +88,10 @@ def test_prefix_and_postfix(
     ],
 )
 def test_exponentiation_and_precedence(
-    parse: Callable[[str], Expression], source: str, expected: int
-):
+    parse: Callable[[str], Expression],
+    source: str,
+    expected: int,
+) -> None:
     assert parse(source).evaluate({}) == expected
 
 
@@ -102,7 +110,7 @@ def test_variables_and_factorials(
     source: str,
     variables: dict[str, int | float],
     expected: int,
-):
+) -> None:
     assert parse(source).evaluate(variables) == expected
 
 
@@ -119,7 +127,7 @@ def test_ast_shapes(
     parse: Callable[[str], Expression],
     source: str,
     expected_type: type[Expression],
-):
+) -> None:
     expr = parse(source)
     assert isinstance(expr, expected_type)
 
@@ -136,6 +144,6 @@ def test_error_conditions(
     parse: Callable[[str], Expression],
     source: str,
     exc_type: type[Exception],
-):
+) -> None:
     with pytest.raises(exc_type):
         parse(source).evaluate({})

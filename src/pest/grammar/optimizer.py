@@ -306,10 +306,10 @@ class Optimizer:
             case Sequence_(expressions=expressions) if all(
                 isinstance(e, Regex) for e in expressions
             ):
-                expressions = cast("list[Regex]", expressions)
+                expressions_ = cast("list[Regex]", expressions)
                 patterns: list[str] = []
 
-                for expr in expressions:
+                for expr in expressions_:
                     pattern = expr.pattern.pattern
                     if pattern.startswith("(?:"):
                         patterns.append(pattern)

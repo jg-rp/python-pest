@@ -12,7 +12,7 @@ from enum import IntEnum, StrEnum
 from math import factorial
 from operator import add, mul, neg, sub
 
-from pest import Pair, Pairs, Parser, Stream
+from pest import Pair, Pairs, Parser, Rule, Stream
 
 GRAMMAR = r"""
 WHITESPACE   =  _{ " " | "\t" | NEWLINE }
@@ -39,7 +39,7 @@ PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
 type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
 
 
-class Rule(StrEnum):
+class Rules(StrEnum):
     """Grammar rules."""
 
     EOI = "EOI"
@@ -80,33 +80,33 @@ class Precedence(IntEnum):
 
 
 PRECEDENCES: dict[str, int] = {
-    Rule.ADD: Precedence.ADD,
-    Rule.SUB: Precedence.SUB,
-    Rule.MUL: Precedence.MUL,
-    Rule.DIV: Precedence.DIV,
-    Rule.POW: Precedence.POW,
-    Rule.FAC: Precedence.FAC,
+    Rules.ADD: Precedence.ADD,
+    Rules.SUB: Precedence.SUB,
+    Rules.MUL: Precedence.MUL,
+    Rules.DIV: Precedence.DIV,
+    Rules.POW: Precedence.POW,
+    Rules.FAC: Precedence.FAC,
 }
 
 INFIX_OPERATORS = frozenset(
     [
-        Rule.ADD,
-        Rule.SUB,
-        Rule.MUL,
-        Rule.DIV,
-        Rule.POW,
+        Rules.ADD,
+        Rules.SUB,
+        Rules.MUL,
+        Rules.DIV,
+        Rules.POW,
     ]
 )
 
 PREFIX_OPERATORS = frozenset(
     [
-        Rule.NEG,
+        Rules.NEG,
     ]
 )
 
 POSTFIX_OPERATORS = frozenset(
     [
-        Rule.FAC,
+        Rules.FAC,
     ]
 )
 
@@ -159,7 +159,7 @@ class PostfixExpr:
         return self.op(self.left.evaluate(variables))
 
 
-def parse_program(program: Pairs) -> Expression:
+def parse_program(program: Pairs[Rule]) -> Expression:
     """Entry point for parsing tokens from our calculator grammar.
 
     Unwraps top-level `program` and `expr` token pairs. For the example
@@ -209,7 +209,7 @@ def parse_program(program: Pairs) -> Expression:
     return parse_expr(expr.stream())
 
 
-def parse_expr(pairs: Stream, precedence: int = Precedence.LOWEST) -> Expression:
+def parse_expr(pairs: Stream[Rule], precedence: int = Precedence.LOWEST) -> Expression:
     """Parse an expression from a stream of pest Pairs, handling operator precedence.
 
     This function implements a precedence-climbing parser. It recursively
@@ -253,14 +253,14 @@ def parse_expr(pairs: Stream, precedence: int = Precedence.LOWEST) -> Expression
         left = parse_postfix_expression(pair, left)
         pair = pairs.next()
 
-    if not pair or pair.name == Rule.EOI:
+    if not pair or pair.name == Rules.EOI:
         return left
 
     raise CalculatorSyntaxError(f"unexpected {pair.text!r}")
 
 
-def parse_prefix_expression(pair: Pair, pairs: Stream) -> PrefixExpr:
-    if pair.name == Rule.NEG:
+def parse_prefix_expression(pair: Pair[Rule], pairs: Stream[Rule]) -> PrefixExpr:
+    if pair.name == Rules.NEG:
         return PrefixExpr(neg, parse_expr(pairs, Precedence.PRE))
 
     raise CalculatorSyntaxError(f"unknown prefix operator {pair.text!r}")
@@ -270,46 +270,48 @@ def _floordiv(left: int | float, right: int | float) -> int | float:
     return left // right
 
 
-def parse_infix_expression(op: Pair, pairs: Stream, left: Expression) -> InfixExpr:
+def parse_infix_expression(
+    op: Pair[Rule], pairs: Stream[Rule], left: Expression
+) -> InfixExpr:
     precedence = PRECEDENCES.get(op.name, Precedence.LOWEST)
     right = parse_expr(pairs, precedence)
 
     match op:
-        case Pair(Rule.ADD):
+        case Pair(Rules.ADD):
             return InfixExpr(add, left, right)
-        case Pair(Rule.SUB):
+        case Pair(Rules.SUB):
             return InfixExpr(sub, left, right)
-        case Pair(Rule.MUL):
+        case Pair(Rules.MUL):
             return InfixExpr(mul, left, right)
-        case Pair(Rule.DIV):
+        case Pair(Rules.DIV):
             return InfixExpr(_floordiv, left, right)
-        case Pair(Rule.POW):
+        case Pair(Rules.POW):
             return InfixExpr(pow, left, right)
         case _:
             raise CalculatorSyntaxError(f"unknown infix operator {op.text!r}")
 
 
-def parse_postfix_expression(op: Pair, left: Expression) -> PostfixExpr:
-    if op.name == Rule.FAC:
+def parse_postfix_expression(op: Pair[Rule], left: Expression) -> PostfixExpr:
+    if op.name == Rules.FAC:
         return PostfixExpr(lambda n: factorial(int(n)), left)
 
     raise CalculatorSyntaxError(f"unknown postfix operator {op.text!r}")
 
 
-def parse_primary(pair: Pair) -> Expression:
+def parse_primary(pair: Pair[Rule]) -> Expression:
     match pair:
-        case Pair(Rule.INT):
+        case Pair(Rules.INT):
             return IntExpr(int(pair.text))
-        case Pair(Rule.IDENT):
+        case Pair(Rules.IDENT):
             return VarExpr(pair.text)
-        case Pair(Rule.EXPR):
+        case Pair(Rules.EXPR):
             return parse_expr(pair.inner().stream())
         case _:
             raise CalculatorSyntaxError(f"unexpected {pair.text!r}")
 
 
 def parse(expression: str, parser: Parser = PARSER) -> Expression:
-    pairs = parser.parse(Rule.PROGRAM, expression)
+    pairs = parser.parse(Rules.PROGRAM, expression)
     return parse_program(pairs)
 
 

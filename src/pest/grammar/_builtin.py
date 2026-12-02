@@ -289,19 +289,19 @@ _SCRIPT_NAMES = [
 ]
 
 BUILTIN_RULES: dict[str, Rule] = {
-    name: Rule(name=name, expr=expr, modifier=SILENT, doc=[])
+    name: Rule(name=name, expr=expr, modifier=SILENT)
     for name, expr in _ASCII_RULE_MAP.items()
 }
 
 for k, v in _GENERAL_CATEGORY_MAP.items():
     expr: Expression = Regex(pattern=re.compile(rf"\p{{{v}}}"))
-    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT, doc=[])
+    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT)
 
 for k, v in _BINARY_PROPERTY_MAP.items():
     expr = Regex(pattern=re.compile(rf"\p{{{v}}}"))
-    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT, doc=[])
+    BUILTIN_RULES[k] = Rule(name=k, expr=expr, modifier=SILENT)
 
 for script_name in _SCRIPT_NAMES:
     key = script_name.upper().replace("-", "_")
     expr = Regex(pattern=re.compile(rf"\p{{Script={script_name}}}"))
-    BUILTIN_RULES[key] = Rule(name=key, expr=expr, modifier=SILENT, doc=[])
+    BUILTIN_RULES[key] = Rule(name=key, expr=expr, modifier=SILENT)

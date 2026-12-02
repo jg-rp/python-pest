@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Generic, TypeVar
+
+from .pairs import RuleT_co
 
 if TYPE_CHECKING:
     from pest import Pair, Stream
 
 
-class PrattParser[ExprT](ABC):
+ExprT = TypeVar("ExprT")
+
+
+class PrattParser(ABC, Generic[ExprT, RuleT_co]):
     """Generic Pratt parser base class operating on a pest `Stream` of `Pair`s.
 
     Subclasses define how to construct AST nodes by overriding the four
@@ -40,24 +45,24 @@ class PrattParser[ExprT](ABC):
     """
 
     @abstractmethod
-    def parse_primary(self, pair: Pair) -> ExprT:
+    def parse_primary(self, pair: Pair[RuleT_co]) -> ExprT:
         """Parse a primary expression: literal, variable, or parenthesized."""
 
     @abstractmethod
-    def parse_prefix(self, op: Pair, rhs: ExprT) -> ExprT:
+    def parse_prefix(self, op: Pair[RuleT_co], rhs: ExprT) -> ExprT:
         """Build a node for a prefix operator expression."""
 
     @abstractmethod
-    def parse_postfix(self, lhs: ExprT, op: Pair) -> ExprT:
+    def parse_postfix(self, lhs: ExprT, op: Pair[RuleT_co]) -> ExprT:
         """Build a node for a postfix operator expression."""
 
     @abstractmethod
-    def parse_infix(self, lhs: ExprT, op: Pair, rhs: ExprT) -> ExprT:
+    def parse_infix(self, lhs: ExprT, op: Pair[RuleT_co], rhs: ExprT) -> ExprT:
         """Build a node for an infix operator expression."""
 
-    def parse_expr(self, stream: Stream, min_prec: int = 0) -> ExprT:
+    def parse_expr(self, stream: Stream[RuleT_co], min_prec: int = 0) -> ExprT:
         """Parse an expression from a pest `Stream` using Pratt precedence rules."""
-        token: Pair | None = stream.next()
+        token: Pair[RuleT_co] | None = stream.next()
         if token is None:
             raise SyntaxError("Unexpected end of expression")
 
@@ -71,7 +76,7 @@ class PrattParser[ExprT](ABC):
 
         # Handle infix and postfix operators
         while True:
-            next_token: Pair | None = stream.peek()
+            next_token: Pair[RuleT_co] | None = stream.peek()
             if next_token is None:
                 break
 

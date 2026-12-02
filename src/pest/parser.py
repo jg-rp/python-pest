@@ -42,7 +42,7 @@ class Parser:
 
         return cls(rules, doc)
 
-    def parse(self, start_rule: str, text: str, *, start_pos: int = 0) -> Pairs:
+    def parse(self, start_rule: str, text: str, *, start_pos: int = 0) -> Pairs[Rule]:
         """Parse `text` starting from the specified `start_rule`.
 
         Args:
@@ -59,7 +59,7 @@ class Parser:
             PestParsingError: If the input `text` cannot be parsed according to the
                 grammar.
         """
-        pairs: list[Pair] = []
+        pairs: list[Pair[Rule]] = []
         state = State(self.rules, text, start_pos)
 
         if not self.rules[start_rule].parse(state, pairs):

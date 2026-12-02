@@ -132,14 +132,14 @@ class State:
         if self.tags:
             self.tags.pop()
 
-    def parse_trivia(self, pairs: list[Pair]) -> bool:
+    def parse_trivia(self, pairs: list[Pair[Rule]]) -> bool:
         if not self._trivia or self.atomic_depth > 0:
             return False
 
         whitespace_rule = self.rules.get("WHITESPACE")
         comment_rule = self.rules.get("COMMENT")
 
-        children: list[Pair] = []
+        children: list[Pair[Rule]] = []
         matched = False
 
         self._suppress_failures = True
