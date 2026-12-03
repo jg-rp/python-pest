@@ -5,18 +5,48 @@ https://github.com/pest-parser/pest/blob/master/vm/tests/lists.rs.
 See LICENSE_PEST.txt
 """
 
+from typing import Protocol
+
 import pytest
 
-from pest import Parser
+from pest import EitherRule, Interpreter, Pairs, Parser
+from pest._generate import tuple_rules
 
 
-@pytest.fixture(params=["optimized", "unoptimized"], scope="module")
-def parser(request: pytest.FixtureRequest) -> Parser:
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
+
+
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/lists.pest", encoding="utf-8") as fd:
-        return Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimize=False)
+
+        case "optimized":
+            return Parser.from_grammar(grammar, optimize=True)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimize=False)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar, optimize=True)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_item(parser: Parser) -> None:
+def test_item(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},
@@ -24,7 +54,7 @@ def test_item(parser: Parser) -> None:
     ]
 
 
-def test_items(parser: Parser) -> None:
+def test_items(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a\n- b")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},
@@ -33,7 +63,7 @@ def test_items(parser: Parser) -> None:
     ]
 
 
-def test_children(parser: Parser) -> None:
+def test_children(parser: _Parser) -> None:
     pairs = parser.parse("children", "  - b")
     assert pairs.dump() == [
         {
@@ -50,7 +80,7 @@ def test_children(parser: Parser) -> None:
     ]
 
 
-def test_nested_item(parser: Parser) -> None:
+def test_nested_item(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a\n  - b")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},
@@ -69,7 +99,7 @@ def test_nested_item(parser: Parser) -> None:
     ]
 
 
-def test_nested_items(parser: Parser) -> None:
+def test_nested_items(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a\n  - b\n  - c")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},
@@ -93,7 +123,7 @@ def test_nested_items(parser: Parser) -> None:
     ]
 
 
-def test_nested_two_levels(parser: Parser) -> None:
+def test_nested_two_levels(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a\n  - b\n    - c")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},
@@ -123,7 +153,7 @@ def test_nested_two_levels(parser: Parser) -> None:
     ]
 
 
-def test_nested_then_not(parser: Parser) -> None:
+def test_nested_then_not(parser: _Parser) -> None:
     pairs = parser.parse("lists", "- a\n  - b\n- c")
     assert pairs.dump() == [
         {"rule": "item", "span": {"str": "a", "start": 2, "end": 3}, "inner": []},

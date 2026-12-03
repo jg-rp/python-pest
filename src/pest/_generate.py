@@ -6,7 +6,7 @@ from .codegen import _ast as ast
 from .codegen._ast import TupleExpression, TupleRule
 from .grammar import _nodes as nodes
 from .grammar._builtin import BUILTIN_RULES
-from .grammar._nodes import Expression, Rule
+from .grammar._nodes import BuiltinRule, Expression, Rule
 
 VERSION = version("python-pest")
 
@@ -38,7 +38,7 @@ def parse(start_rule: str, text: str, *, start_pos: int = 0) -> Pairs[TupleRule]
         KeyError: If `start_rule` is not a valid rule name.
         PestParsingError: If `text` cannot be parsed with the grammar.
     \"\"\"
-    return Interpreter(RULES, text, start_pos).parse(start_rule)
+    return INTERPRETER.parse(start_rule, text, start_pos=start_pos)
 """
 
 CLI = """\
@@ -103,6 +103,8 @@ def generate_module(rules: dict[str, Rule]) -> str:
 {PRELUDE}
 {generate_tuple_rules(rules_)}
 
+INTERPRETER = Interpreter(RULES)
+
 
 {generate_rules_enum(rules_)}
 
@@ -157,7 +159,9 @@ def tuple_rules(rules: dict[str, Rule]) -> dict[str, TupleRule]:
     return {
         n: r  # type: ignore
         for n, r in all_tuple_rules.items()
-        if n not in BUILTIN_RULES or n in used_builtins
+        if n not in BUILTIN_RULES
+        or n in used_builtins
+        or not isinstance(rules[n], BuiltinRule)  # shadowed built-in
     }
 
 

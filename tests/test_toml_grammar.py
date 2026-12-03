@@ -1,22 +1,52 @@
+from typing import Protocol
+
 import pytest
 
-from pest import Parser
+from pest import EitherRule, Interpreter, Pairs, Parser
+from pest._generate import tuple_rules
 
 
-@pytest.fixture(params=["optimized", "unoptimized"], scope="module")
-def parser(request: pytest.FixtureRequest) -> Parser:
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
+
+
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/toml.pest", encoding="utf-8") as fd:
-        return Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimize=False)
+
+        case "optimized":
+            return Parser.from_grammar(grammar, optimize=True)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimize=False)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar, optimize=True)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_boolean_rule(parser: Parser) -> None:
+def test_boolean_rule(parser: _Parser) -> None:
     pairs = parser.parse("boolean", "true")
     assert pairs.dump() == [
         {"rule": "boolean", "span": {"str": "true", "start": 0, "end": 4}, "inner": []}
     ]
 
 
-def test_integer_rule(parser: Parser) -> None:
+def test_integer_rule(parser: _Parser) -> None:
     pairs = parser.parse("integer", "+1_000_0")
     assert pairs.dump() == [
         {
@@ -27,7 +57,7 @@ def test_integer_rule(parser: Parser) -> None:
     ]
 
 
-def test_float_rule(parser: Parser) -> None:
+def test_float_rule(parser: _Parser) -> None:
     pairs = parser.parse("float", "+1_0.0_1e+100")
     assert pairs.dump() == [
         {
@@ -38,7 +68,7 @@ def test_float_rule(parser: Parser) -> None:
     ]
 
 
-def test_partial_time_rule(parser: Parser) -> None:
+def test_partial_time_rule(parser: _Parser) -> None:
     pairs = parser.parse("partial_time", "12:34:56.000")
     assert pairs.dump() == [
         {
@@ -70,7 +100,7 @@ def test_partial_time_rule(parser: Parser) -> None:
     ]
 
 
-def test_full_date_rule(parser: Parser) -> None:
+def test_full_date_rule(parser: _Parser) -> None:
     pairs = parser.parse("full_date", "2001-12-13")
     assert pairs.dump() == [
         {
@@ -97,7 +127,7 @@ def test_full_date_rule(parser: Parser) -> None:
     ]
 
 
-def test_local_date_time_rule(parser: Parser) -> None:
+def test_local_date_time_rule(parser: _Parser) -> None:
     pairs = parser.parse("local_date_time", "2001-12-13T12:34:56.000")
     assert pairs.dump() == [
         {
@@ -156,7 +186,7 @@ def test_local_date_time_rule(parser: Parser) -> None:
     ]
 
 
-def test_date_time_rule(parser: Parser) -> None:
+def test_date_time_rule(parser: _Parser) -> None:
     pairs = parser.parse("date_time", "2001-12-13T12:34:56.000Z")
     assert pairs.dump() == [
         {
@@ -226,14 +256,14 @@ def test_date_time_rule(parser: Parser) -> None:
     ]
 
 
-def test_literal_rule(parser: Parser) -> None:
+def test_literal_rule(parser: _Parser) -> None:
     pairs = parser.parse("literal", "'\"'")
     assert pairs.dump() == [
         {"rule": "literal", "span": {"str": "'\"'", "start": 0, "end": 3}, "inner": []}
     ]
 
 
-def test_multi_line_literal_rule(parser: Parser) -> None:
+def test_multi_line_literal_rule(parser: _Parser) -> None:
     pairs = parser.parse("multi_line_literal", "'''\"'''")
     assert pairs.dump() == [
         {
@@ -244,14 +274,14 @@ def test_multi_line_literal_rule(parser: Parser) -> None:
     ]
 
 
-def test_string_rule(parser: Parser) -> None:
+def test_string_rule(parser: _Parser) -> None:
     pairs = parser.parse("string", '"\\n"')
     assert pairs.dump() == [
         {"rule": "string", "span": {"str": '"\\n"', "start": 0, "end": 4}, "inner": []}
     ]
 
 
-def test_multi_line_string_rule(parser: Parser) -> None:
+def test_multi_line_string_rule(parser: _Parser) -> None:
     pairs = parser.parse("multi_line_string", '""" \\n """')
     assert pairs.dump() == [
         {
@@ -262,14 +292,14 @@ def test_multi_line_string_rule(parser: Parser) -> None:
     ]
 
 
-def test_empty_array(parser: Parser) -> None:
+def test_empty_array(parser: _Parser) -> None:
     pairs = parser.parse("array", "[ ]")
     assert pairs.dump() == [
         {"rule": "array", "span": {"str": "[ ]", "start": 0, "end": 3}, "inner": []}
     ]
 
 
-def test_array_rule(parser: Parser) -> None:
+def test_array_rule(parser: _Parser) -> None:
     pairs = parser.parse("array", "['', 2017-08-09, 20.0]")
     assert pairs.dump() == [
         {
@@ -312,7 +342,7 @@ def test_array_rule(parser: Parser) -> None:
     ]
 
 
-def test_inline_table_rule(parser: Parser) -> None:
+def test_inline_table_rule(parser: _Parser) -> None:
     pairs = parser.parse("inline_table", "{ a = 'b' }")
     assert pairs.dump() == [
         {
@@ -340,7 +370,7 @@ def test_inline_table_rule(parser: Parser) -> None:
     ]
 
 
-def test_table_rule(parser: Parser) -> None:
+def test_table_rule(parser: _Parser) -> None:
     pairs = parser.parse("table", "[a.b]\nc = 'd'")
     assert pairs.dump() == [
         {
@@ -378,7 +408,7 @@ def test_table_rule(parser: Parser) -> None:
     ]
 
 
-def test_array_table_rule(parser: Parser) -> None:
+def test_array_table_rule(parser: _Parser) -> None:
     pairs = parser.parse("array_table", "[[a.b]]\nc = 'd'")
     assert pairs.dump() == [
         {
@@ -416,7 +446,7 @@ def test_array_table_rule(parser: Parser) -> None:
     ]
 
 
-def test_example(parser: Parser) -> None:
+def test_example(parser: _Parser) -> None:
     with open("tests/examples/example.toml", encoding="utf-8") as fd:
         example = fd.read()
 

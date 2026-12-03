@@ -105,6 +105,8 @@ class Optimizer:
                 f"{whitespace.expr.pattern.pattern}+"
             )
 
+        # TODO: More squashing of repeat and sequence if no WHITESPACE and COMMENT
+
         return self.rules
 
     def _unroll(self, expression: Expression) -> Expression:

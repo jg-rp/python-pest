@@ -1,5 +1,3 @@
-"""Generic Pratt parser base class operating on a pest `Stream` of `Pair`s."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

@@ -736,6 +736,11 @@ class Rule:
 
 
 @dataclass(slots=True, match_args=True, kw_only=True)
+class BuiltinRule(Rule):
+    pass
+
+
+@dataclass(slots=True, match_args=True, kw_only=True)
 class Sequence_:  # noqa: N801
     expressions: list[Expression]
 

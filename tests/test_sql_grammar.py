@@ -1,15 +1,45 @@
+from typing import Protocol
+
 import pytest
 
-from pest import Parser
+from pest import EitherRule, Interpreter, Pairs, Parser
+from pest._generate import tuple_rules
 
 
-@pytest.fixture(params=["optimized", "unoptimized"], scope="module")
-def parser(request: pytest.FixtureRequest) -> Parser:
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
+
+
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/sql.pest", encoding="utf-8") as fd:
-        return Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimize=False)
+
+        case "optimized":
+            return Parser.from_grammar(grammar, optimize=True)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimize=False)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar, optimize=True)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_select(parser: Parser) -> None:
+def test_select(parser: _Parser) -> None:
     pairs = parser.parse("Command", "select * from table")
     assert pairs.dump() == [
         {
@@ -74,7 +104,7 @@ def test_select(parser: Parser) -> None:
     ]
 
 
-def test_create_user(parser: Parser) -> None:
+def test_create_user(parser: _Parser) -> None:
     pairs = parser.parse(
         "Command", """create user "my_user" with password 'strong_password123'"""
     )
@@ -113,7 +143,7 @@ def test_create_user(parser: Parser) -> None:
     ]
 
 
-def test_insert_from_select(parser: Parser) -> None:
+def test_insert_from_select(parser: _Parser) -> None:
     pairs = parser.parse(
         "Command",
         '''insert into "my_table" ("col_1", "col_2")

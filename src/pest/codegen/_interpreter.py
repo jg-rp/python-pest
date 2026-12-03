@@ -22,6 +22,31 @@ if TYPE_CHECKING:
 
 
 class Interpreter:
+    __slots__ = ("rules",)
+
+    def __init__(self, rules: dict[str, TupleRule]) -> None:
+        self.rules = rules
+
+    def parse(
+        self, start_rule: str, text: str, *, start_pos: int = 0
+    ) -> Pairs[TupleRule]:
+        pairs: list[Pair[TupleRule]] = []
+        rule = self.rules[start_rule]
+        interpreter = _Interpreter(self.rules, text, start_pos)
+
+        if not interpreter.parse_expression(rule, pairs):
+            raise PestParsingError(
+                source=interpreter.source,
+                furthest_pos=interpreter.furthest_pos,
+                furthest_expected=interpreter.furthest_expected,
+                furthest_unexpected=interpreter.furthest_unexpected,
+                furthest_stack=interpreter.furthest_stack,
+            )
+
+        return Pairs(pairs)
+
+
+class _Interpreter:
     __slots__ = (
         "_suppress_failures",
         "_trivia",
@@ -61,21 +86,6 @@ class Interpreter:
         self.furthest_expected: dict[str, list[str]] = {}
         self.furthest_unexpected: dict[str, list[str]] = {}
         self.furthest_stack: list[TupleRule] = []
-
-    def parse(self, start_rule: str) -> Pairs[TupleRule]:
-        pairs: list[Pair[TupleRule]] = []
-        rule = self.rules[start_rule]
-
-        if not self.parse_expression(rule, pairs):
-            raise PestParsingError(
-                source=self.source,
-                furthest_pos=self.furthest_pos,
-                furthest_expected=self.furthest_expected,
-                furthest_unexpected=self.furthest_unexpected,
-                furthest_stack=self.furthest_stack,
-            )
-
-        return Pairs(pairs)
 
     def checkpoint(self) -> None:
         self.pos_history.append(self.pos)
@@ -150,7 +160,7 @@ class Interpreter:
                 target[rule_name] = [label]
 
     @contextmanager
-    def tag(self, tag_: str) -> Generator[Interpreter, None, None]:
+    def tag(self, tag_: str) -> Generator[_Interpreter, None, None]:
         self.tags.append(tag_)
         yield self
         if self.tags:
