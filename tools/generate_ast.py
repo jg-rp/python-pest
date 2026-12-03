@@ -1,34 +1,34 @@
 NODE_DEFINITIONS: dict[str, tuple[str, ...]] = {
     "ANY": ("str | None",),
-    "CHOICE": ("tuple[Expression, ...]",),
+    "CHOICE": ("tuple[TupleExpression, ...]",),
     "CI_STRING": ("str",),
     "DROP": ("str | None",),
     "EOI": ("str | None",),
-    "GROUP": ("str | None", "Expression"),
+    "GROUP": ("str | None", "TupleExpression"),
     "IDENT": ("str | None", "str"),
-    "NEGATIVE_PREDICATE": ("str | None", "Expression"),
-    "OPTIONAL": ("Expression",),
+    "NEGATIVE_PREDICATE": ("str | None", "TupleExpression"),
+    "OPTIONAL": ("TupleExpression",),
     "PEEK_ALL": ("str | None",),
     "PEEK_SLICE": ("str | None", "int | None", "int | None"),
     "PEEK": ("str | None",),
     "POP_ALL": ("str | None",),
     "POP": ("str | None",),
-    "POSITIVE_PREDICATE": ("str | None", "Expression"),
+    "POSITIVE_PREDICATE": ("str | None", "TupleExpression"),
     "PUSH_LITERAL": ("str | None", "str"),
-    "PUSH": ("str | None", "Expression"),
+    "PUSH": ("str | None", "TupleExpression"),
     "RANGE": ("str | None", "str", "str"),
     "REGEX": ("regex.Pattern[str]",),
-    "REPEAT_EXACT": ("Expression", "int"),
-    "REPEAT_MAX": ("Expression", "int"),
-    "REPEAT_MIN_MAX": ("Expression", "int", "int"),
-    "REPEAT_MIN": ("Expression", "int"),
-    "REPEAT_ONCE": ("Expression",),
-    "REPEAT": ("Expression",),
-    "SEQUENCE": ("tuple[Expression, ...]",),
+    "REPEAT_EXACT": ("TupleExpression", "int"),
+    "REPEAT_MAX": ("TupleExpression", "int"),
+    "REPEAT_MIN_MAX": ("TupleExpression", "int", "int"),
+    "REPEAT_MIN": ("TupleExpression", "int"),
+    "REPEAT_ONCE": ("TupleExpression",),
+    "REPEAT": ("TupleExpression",),
+    "SEQUENCE": ("tuple[TupleExpression, ...]",),
     "SKIP_UNTIL": ("tuple[str, ...]",),
     "SOI": ("str | None",),
     "STRING": ("str",),
-    "TUPLE_RULE": ("str", "Expression", "int"),
+    "TUPLE_RULE": ("str", "TupleExpression", "int"),
 }
 
 
@@ -52,7 +52,7 @@ import regex
 
 {"\n".join(constants)}
 
-type Expression = (
+type TupleExpression = (
     {"\n    | ".join(type_def)}
 )
 

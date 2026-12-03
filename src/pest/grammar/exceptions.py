@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..exceptions import PestError
 from ._tokens import token_value
 
 if TYPE_CHECKING:
     from ._tokens import Token
 
 
-class PestGrammarError(Exception):
+class PestGrammarError(PestError):
     """Base class for exceptions raised when parsing pest grammars."""
 
     def __init__(self, *args: object, token: Token, source: str) -> None:

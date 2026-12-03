@@ -13,6 +13,7 @@ wheels/
 dev.py
 .vscode/
 profile.html
+tmp.py
 
 # Docs
 site/

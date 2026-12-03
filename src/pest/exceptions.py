@@ -4,10 +4,17 @@ from itertools import chain
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from .codegen._ast import TupleRule
     from .grammar._nodes import Rule
 
 
-class PestParsingError(Exception):
+class PestError(Exception):
+    """The base exception for all Pest errors."""
+
+
+class PestParsingError(PestError):
     """An exception raised when an input string can't be passed by a pest grammar."""
 
     # TODO: docs
@@ -19,7 +26,7 @@ class PestParsingError(Exception):
         furthest_pos: int,
         furthest_expected: dict[str, list[str]],
         furthest_unexpected: dict[str, list[str]],
-        furthest_stack: list[Rule],
+        furthest_stack: Sequence[Rule | TupleRule],
     ):
         super().__init__(self.expected(furthest_expected, furthest_unexpected))
         self.source = source
@@ -39,7 +46,10 @@ class PestParsingError(Exception):
         pad = " " * len(str(lineno))
         pointer = (" " * (col - 1)) + "^"
         no_pointer = " " * (col)
-        rule_stack = " > ".join(f.name for f in self.furthest_stack)
+
+        rule_stack = " > ".join(
+            f[1] if isinstance(f, tuple) else f.name for f in self.furthest_stack
+        )
 
         # TODO: if this is short, put it on the same line as msg
         # TODO: suppress this if `(None)`

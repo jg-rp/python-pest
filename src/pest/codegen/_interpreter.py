@@ -4,23 +4,24 @@ import json
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from .._stack import Stack
-from ..grammar._modifiers import (
+from .._modifiers import (
     ATOMIC,
     COMPOUND,
     NONATOMIC,
     SILENT,
 )
-from ..pairs import Pair
+from .._stack import Stack
+from ..exceptions import PestParsingError
+from ..pairs import Pair, Pairs
 from . import _ast as ast
-from ._ast import Expression, TupleRule
+from ._ast import TupleExpression, TupleRule
 from ._serialize import serialize_expression
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
 
-class Parser:
+class Interpreter:
     __slots__ = (
         "_suppress_failures",
         "_trivia",
@@ -60,6 +61,21 @@ class Parser:
         self.furthest_expected: dict[str, list[str]] = {}
         self.furthest_unexpected: dict[str, list[str]] = {}
         self.furthest_stack: list[TupleRule] = []
+
+    def parse(self, start_rule: str) -> Pairs[TupleRule]:
+        pairs: list[Pair[TupleRule]] = []
+        rule = self.rules[start_rule]
+
+        if not self.parse_expression(rule, pairs):
+            raise PestParsingError(
+                source=self.source,
+                furthest_pos=self.furthest_pos,
+                furthest_expected=self.furthest_expected,
+                furthest_unexpected=self.furthest_unexpected,
+                furthest_stack=self.furthest_stack,
+            )
+
+        return Pairs(pairs)
 
     def checkpoint(self) -> None:
         self.pos_history.append(self.pos)
@@ -134,7 +150,7 @@ class Parser:
                 target[rule_name] = [label]
 
     @contextmanager
-    def tag(self, tag_: str) -> Generator[Parser, None, None]:
+    def tag(self, tag_: str) -> Generator[Interpreter, None, None]:
         self.tags.append(tag_)
         yield self
         if self.tags:
@@ -181,7 +197,7 @@ class Parser:
         return matched
 
     def parse_expression(
-        self, expression: Expression, pairs: list[Pair[TupleRule]]
+        self, expression: TupleExpression, pairs: list[Pair[TupleRule]]
     ) -> bool:
         match expression:
             case (ast.IDENT, tag, name):

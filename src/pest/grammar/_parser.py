@@ -1,8 +1,8 @@
 import re
 from typing import Literal
 
+from .._modifiers import ATOMIC, COMPOUND, NONATOMIC, SILENT
 from ._lexer import tokenize
-from ._modifiers import MODIFIER_MAP
 from ._nodes import (
     Any,
     Choice,
@@ -51,6 +51,13 @@ PRECEDENCES: dict[TokenKind, Precedence] = {
 }
 
 _RE_ESCAPE = re.compile(r"(\\u\{[0-9a-fA-F]{2,6}\}|\\x[0-9a-fA-F]{2}|\\.)")
+
+MODIFIER_MAP: dict[TokenKind, int] = {
+    TOKEN_AT: ATOMIC,
+    TOKEN_DOLLAR: COMPOUND,
+    TOKEN_EXCLAIM: NONATOMIC,
+    TOKEN_UNDERSCORE: SILENT,
+}
 
 
 class Grammar:

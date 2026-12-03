@@ -1,6 +1,6 @@
 import regex as re
 
-from ._modifiers import SILENT
+from .._modifiers import SILENT
 from ._nodes import Expression, Range, Regex, Rule
 
 # NOTE: ANY, SOI and EOI have their own tokens and AST nodes.

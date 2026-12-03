@@ -1,5 +1,3 @@
-from ._tokens import TOKEN_AT, TOKEN_DOLLAR, TOKEN_EXCLAIM, TOKEN_UNDERSCORE, TokenKind
-
 SILENT = 1 << 1  # _
 ATOMIC = 1 << 2  # @
 COMPOUND = 1 << 3  # $
@@ -14,13 +12,6 @@ MODIFIER_SYMBOLS: dict[int, str] = {
     ATOMIC: "@",
     COMPOUND: "$",
     NONATOMIC: "!",
-}
-
-MODIFIER_MAP: dict[TokenKind, int] = {
-    TOKEN_AT: ATOMIC,
-    TOKEN_DOLLAR: COMPOUND,
-    TOKEN_EXCLAIM: NONATOMIC,
-    TOKEN_UNDERSCORE: SILENT,
 }
 
 

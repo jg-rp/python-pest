@@ -6,8 +6,8 @@ from typing import Callable, cast
 
 import regex
 
+from .._modifiers import SILENT
 from ._builtin import BUILTIN_RULES
-from ._modifiers import SILENT
 from ._nodes import (
     Any,
     Choice,

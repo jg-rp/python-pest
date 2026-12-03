@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ._generate import generate_module
 from ._state import State
 from .exceptions import PestParsingError
 from .grammar._builtin import BUILTIN_RULES
@@ -76,6 +77,14 @@ class Parser:
     def __str__(self) -> str:
         doc = "".join(f"//!{line}\n" for line in self.doc) + "\n" if self.doc else ""
         return doc + "\n\n".join(str(rule) for rule in self.rules.values())
+
+    def generate(self) -> str:
+        """Return a generated parser as Python module source code.
+
+        Returns:
+            str: The generated Python source code for the parser.
+        """
+        return generate_module(self.rules)
 
     def tree_view(self) -> str:
         """Return a tree view for each rule in this grammar.

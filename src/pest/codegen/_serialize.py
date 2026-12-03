@@ -1,17 +1,17 @@
 import json
 
-from ..grammar._modifiers import modifier_to_str
+from .._modifiers import modifier_to_str
 from . import _ast
-from ._ast import Expression
+from ._ast import TupleExpression
 
 
-def serialize_expression(expression: Expression) -> str:
+def serialize_expression(expression: TupleExpression) -> str:
     match expression:
         case (_ast.IDENT, tag, name):
             tag_ = f"#{tag}=" if tag else ""
             return f"{tag_}{name}"
 
-        case (_ast.RULE, name, expr, modifier):
+        case (_ast.TUPLE_RULE, name, expr, modifier):
             modifier_ = modifier_to_str(modifier)
             return f"{name} = {modifier_}{{ {serialize_expression(expr)} }}"
 

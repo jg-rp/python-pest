@@ -35,7 +35,7 @@ SOI: Literal[27] = 27
 STRING: Literal[28] = 28
 TUPLE_RULE: Literal[29] = 29
 
-type Expression = (
+type TupleExpression = (
     Any
     | Choice
     | CiString
@@ -69,32 +69,32 @@ type Expression = (
 )
 
 type Any = tuple[Literal[0], str | None]
-type Choice = tuple[Literal[1], tuple[Expression, ...]]
+type Choice = tuple[Literal[1], tuple[TupleExpression, ...]]
 type CiString = tuple[Literal[2], str]
 type Drop = tuple[Literal[3], str | None]
 type Eoi = tuple[Literal[4], str | None]
-type Group = tuple[Literal[5], str | None, Expression]
+type Group = tuple[Literal[5], str | None, TupleExpression]
 type Ident = tuple[Literal[6], str | None, str]
-type NegativePredicate = tuple[Literal[7], str | None, Expression]
-type Optional = tuple[Literal[8], Expression]
+type NegativePredicate = tuple[Literal[7], str | None, TupleExpression]
+type Optional = tuple[Literal[8], TupleExpression]
 type PeekAll = tuple[Literal[9], str | None]
 type PeekSlice = tuple[Literal[10], str | None, int | None, int | None]
 type Peek = tuple[Literal[11], str | None]
 type PopAll = tuple[Literal[12], str | None]
 type Pop = tuple[Literal[13], str | None]
-type PositivePredicate = tuple[Literal[14], str | None, Expression]
+type PositivePredicate = tuple[Literal[14], str | None, TupleExpression]
 type PushLiteral = tuple[Literal[15], str | None, str]
-type Push = tuple[Literal[16], str | None, Expression]
+type Push = tuple[Literal[16], str | None, TupleExpression]
 type Range = tuple[Literal[17], str | None, str, str]
 type Regex = tuple[Literal[18], regex.Pattern[str]]
-type RepeatExact = tuple[Literal[19], Expression, int]
-type RepeatMax = tuple[Literal[20], Expression, int]
-type RepeatMinMax = tuple[Literal[21], Expression, int, int]
-type RepeatMin = tuple[Literal[22], Expression, int]
-type RepeatOnce = tuple[Literal[23], Expression]
-type Repeat = tuple[Literal[24], Expression]
-type Sequence = tuple[Literal[25], tuple[Expression, ...]]
+type RepeatExact = tuple[Literal[19], TupleExpression, int]
+type RepeatMax = tuple[Literal[20], TupleExpression, int]
+type RepeatMinMax = tuple[Literal[21], TupleExpression, int, int]
+type RepeatMin = tuple[Literal[22], TupleExpression, int]
+type RepeatOnce = tuple[Literal[23], TupleExpression]
+type Repeat = tuple[Literal[24], TupleExpression]
+type Sequence = tuple[Literal[25], tuple[TupleExpression, ...]]
 type SkipUntil = tuple[Literal[26], tuple[str, ...]]
 type Soi = tuple[Literal[27], str | None]
 type String = tuple[Literal[28], str]
-type TupleRule = tuple[Literal[29], str, Expression, int]
+type TupleRule = tuple[Literal[29], str, TupleExpression, int]

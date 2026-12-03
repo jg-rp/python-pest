@@ -4,14 +4,14 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..pairs import Pair
-from ._modifiers import (
+from .._modifiers import (
     ATOMIC,
     COMPOUND,
     NONATOMIC,
     SILENT,
     modifier_to_str,
 )
+from ..pairs import Pair
 
 if TYPE_CHECKING:
     import regex
