@@ -52,6 +52,10 @@ import regex
 
 {"\n".join(constants)}
 
+type NodeKind = Literal[
+    {",\n    ".join(str(i) for i in range(len(constants)))},
+]
+
 type TupleExpression = (
     {"\n    | ".join(type_def)}
 )

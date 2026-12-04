@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .._modifiers import (
     ATOMIC,
@@ -14,11 +14,11 @@ from .._stack import Stack
 from ..exceptions import PestParsingError
 from ..pairs import Pair, Pairs
 from . import _ast as ast
-from ._ast import TupleExpression, TupleRule
+from ._ast import NodeKind, TupleRule
 from ._serialize import serialize_expression
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
 
 class Interpreter:
@@ -34,7 +34,7 @@ class Interpreter:
         rule = self.rules[start_rule]
         interpreter = _Interpreter(self.rules, text, start_pos)
 
-        if not interpreter.parse_expression(rule, pairs):
+        if not interpreter.parse_rule(rule, pairs):
             raise PestParsingError(
                 source=interpreter.source,
                 furthest_pos=interpreter.furthest_pos,
@@ -55,6 +55,7 @@ class _Interpreter:
         "furthest_pos",
         "furthest_stack",
         "furthest_unexpected",
+        "jump",
         "neg_pred_depth",
         "pos_history",
         "pos",
@@ -86,6 +87,39 @@ class _Interpreter:
         self.furthest_expected: dict[str, list[str]] = {}
         self.furthest_unexpected: dict[str, list[str]] = {}
         self.furthest_stack: list[TupleRule] = []
+
+        self.jump: dict[NodeKind, Callable[[Any, list[Pair[TupleRule]]], bool]] = {
+            ast.ANY: self.parse_any,
+            ast.CHOICE: self.parse_choice,
+            ast.CI_STRING: self.parse_ci_string,
+            ast.DROP: self.parse_drop,
+            ast.EOI: self.parse_eoi,
+            ast.GROUP: self.parse_group,
+            ast.IDENT: self.parse_ident,
+            ast.NEGATIVE_PREDICATE: self.parse_negative_predicate,
+            ast.OPTIONAL: self.parse_optional,
+            ast.PEEK_ALL: self.parse_peek_all,
+            ast.PEEK_SLICE: self.parse_peek_slice,
+            ast.PEEK: self.parse_peek,
+            ast.POP_ALL: self.parse_pop_all,
+            ast.POP: self.parse_pop,
+            ast.POSITIVE_PREDICATE: self.parse_positive_predicate,
+            ast.PUSH_LITERAL: self.parse_push_literal,
+            ast.PUSH: self.parse_push,
+            ast.RANGE: self.parse_range,
+            ast.REGEX: self.parse_regex,
+            ast.REPEAT_EXACT: self.parse_repeat_exact,
+            ast.REPEAT_MAX: self.parse_repeat_max,
+            ast.REPEAT_MIN_MAX: self.parse_repeat_min_max,
+            ast.REPEAT_MIN: self.parse_repeat_min,
+            ast.REPEAT_ONCE: self.parse_repeat_once,
+            ast.REPEAT: self.parse_repeat,
+            ast.SEQUENCE: self.parse_sequence,
+            ast.SKIP_UNTIL: self.parse_skip_until,
+            ast.SOI: self.parse_soi,
+            ast.STRING: self.parse_string,
+            ast.TUPLE_RULE: self.parse_rule,
+        }
 
     def checkpoint(self) -> None:
         self.pos_history.append(self.pos)
@@ -182,7 +216,7 @@ class _Interpreter:
             found = False
 
             if whitespace_rule:
-                if self.parse_expression(whitespace_rule, children):
+                if self.parse_rule(whitespace_rule, children):
                     matched = found = True
                     pairs.extend(children)
 
@@ -191,7 +225,7 @@ class _Interpreter:
             if comment_rule:
                 self.checkpoint()
 
-                if self.parse_expression(comment_rule, children):
+                if self.parse_rule(comment_rule, children):
                     matched = found = True
                     pairs.extend(children)
                     self.ok()
@@ -206,490 +240,619 @@ class _Interpreter:
         self._suppress_failures = False
         return matched
 
-    def parse_expression(
-        self, expression: TupleExpression, pairs: list[Pair[TupleRule]]
+    def parse_ident(
+        self,
+        expression: ast.Ident,
+        pairs: list[Pair[TupleRule]],
     ) -> bool:
-        match expression:
-            case (ast.IDENT, tag, name):
-                rule = self.rules[name]
+        _, tag, name = expression
+        rule = self.rules[name]
 
-                if tag:
-                    with self.tag(tag):
-                        return self.parse_expression(rule, pairs)
+        if tag:
+            with self.tag(tag):
+                return self.parse_rule(rule, pairs)
 
-                return self.parse_expression(rule, pairs)
+        return self.parse_rule(rule, pairs)
 
-            case (ast.TUPLE_RULE, name, expr, modifier):
-                start = self.pos
-                children: list[Pair[TupleRule]] = []
-                self.rule_stack.append(expression)
+    def parse_rule(
+        self,
+        expression: ast.TupleRule,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, name, expr, modifier = expression
+        start = self.pos
+        children: list[Pair[TupleRule]] = []
+        self.rule_stack.append(expression)
 
-                if modifier & (ATOMIC | COMPOUND) or name in (
-                    "COMMENT",
-                    "WHITESPACE",
-                ):
-                    depth = self.atomic_depth
-                    self.atomic_depth += 1
-                    matched = self.parse_expression(expr, children)
-                    self.atomic_depth = depth
+        if modifier & (ATOMIC | COMPOUND) or name in (
+            "COMMENT",
+            "WHITESPACE",
+        ):
+            depth = self.atomic_depth
+            self.atomic_depth += 1
+            matched = self.jump[expr[0]](expr, children)
+            self.atomic_depth = depth
 
-                elif modifier & NONATOMIC:
-                    depth = self.atomic_depth
-                    self.atomic_depth = 0
-                    matched = self.parse_expression(expr, children)
-                    self.atomic_depth = depth
+        elif modifier & NONATOMIC:
+            depth = self.atomic_depth
+            self.atomic_depth = 0
+            matched = self.jump[expr[0]](expr, children)
+            self.atomic_depth = depth
 
-                else:
-                    matched = self.parse_expression(expr, children)
-                    self.rule_stack.pop()
+        else:
+            matched = self.jump[expr[0]](expr, children)
+            self.rule_stack.pop()
 
-                if not matched:
-                    return False
+        if not matched:
+            return False
 
-                if modifier & SILENT:
-                    # Children without an enclosing Pair.
-                    pairs.extend(children)
-                    return True
+        if modifier & SILENT:
+            # Children without an enclosing Pair.
+            pairs.extend(children)
+            return True
 
-                if modifier & ATOMIC:
-                    effective_rule: TupleRule | None = None
+        if modifier & ATOMIC:
+            effective_rule: TupleRule | None = None
 
-                    match expr:
-                        case (ast.TUPLE_RULE, _, _, _):
-                            effective_rule = expr
-                        case (ast.IDENT, _, name):
-                            effective_rule = self.rules.get(name)
-                        case _:
-                            pass
+            match expr:
+                case (ast.TUPLE_RULE, _, _, _):
+                    effective_rule = expr
+                case (ast.IDENT, _, name):
+                    effective_rule = self.rules.get(name)
+                case _:
+                    pass
 
-                    if not effective_rule or not effective_rule[3] & (
-                        NONATOMIC | COMPOUND
-                    ):
-                        # Atomic rule silences children
-                        children = []
-
-                pairs.append(
-                    Pair[TupleRule](
-                        input_=self.source,
-                        rule=expression,
-                        rule_name=expression[1],
-                        start=start,
-                        end=self.pos,
-                        children=children,
-                        tag=self.tags.pop() if self.tags else None,
-                    )
-                )
-
-                return True
-
-            case (ast.CHOICE, expressions):
-                for expr in expressions:
-                    self.checkpoint()
-                    children = []
-                    if self.parse_expression(expr, children):
-                        self.ok()
-                        pairs.extend(children)
-                        return True
-
-                    self.restore()
-
-                return False
-
-            case (ast.SEQUENCE, expressions):
+            if not effective_rule or not effective_rule[3] & (NONATOMIC | COMPOUND):
+                # Atomic rule silences children
                 children = []
 
-                # TODO: avoid enumerate in hot path
-                for i, expr in enumerate(expressions):
-                    if not self.parse_expression(expr, children):
-                        return False
+        pairs.append(
+            Pair[TupleRule](
+                input_=self.source,
+                rule=expression,
+                rule_name=expression[1],
+                start=start,
+                end=self.pos,
+                children=children,
+                tag=self.tags.pop() if self.tags else None,
+            )
+        )
 
-                    if i < len(expressions) - 1:
-                        self.parse_trivia(children)
+        return True
 
-                pairs.extend(children)
-                return True
-
-            case (ast.ANY, _):
-                if self.pos < len(self.source):
-                    self.pos += 1
-                    return True
-                return False
-
-            case (ast.REGEX, pattern):
-                if match := pattern.match(self.source, pos=self.pos):  # pyright: ignore[reportUnknownMemberType]
-                    self.pos = match.end()
-                    return True
-                return False
-
-            case (ast.GROUP, tag, expr):
-                if tag:
-                    with self.tag(tag):
-                        return self.parse_expression(expr, pairs)
-                return self.parse_expression(expr, pairs)
-
-            case (ast.POSITIVE_PREDICATE, tag, expr):
-                self.checkpoint()
-                matched = self.parse_expression(expr, [])
-                self.restore()
-                return matched
-
-            case (ast.NEGATIVE_PREDICATE, tag, expr):
-                self.checkpoint()
-                self.neg_pred_depth += 1
-                matched = self.parse_expression(expr, [])
-                self.restore()
-
-                if matched:
-                    # If expr is a rule, by now it has been popped off the stack.
-                    match expr:
-                        case (ast.TUPLE_RULE, rule_name, ex, _):
-                            self.fail(
-                                serialize_expression(ex),
-                                rule_name=rule_name,
-                                force=True,
-                            )
-                        case (ast.IDENT, _, rule_name):
-                            self.fail(
-                                serialize_expression(self.rules[rule_name][2]),
-                                rule_name=rule_name,
-                                force=True,
-                            )
-                        case _:
-                            self.fail(serialize_expression(expr), force=True)
-
-                self.neg_pred_depth -= 1
-                return not matched
-
-            case (ast.OPTIONAL, expr):
-                self.checkpoint()
-                children = []
-
-                if self.parse_expression(expr, children):
-                    self.ok()
-                    pairs.extend(children)
-                    return True
-
-                self.restore()
-                return True
-
-            case (ast.REPEAT, expr):
-                while True:
-                    self.checkpoint()
-                    children = []
-
-                    if not self.parse_expression(expr, children):
-                        self.restore()
-                        break
-
-                    self.ok()
-                    self.parse_trivia(children)
-                    pairs.extend(children)
-
-                return True
-
-            case (ast.REPEAT_ONCE, expr):
-                children = []
-
-                self.checkpoint()
-
-                if not self.parse_expression(expr, children):
-                    self.restore()
-                    return False
-
+    def parse_choice(
+        self,
+        expression: ast.Choice,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        for expr in expression[1]:
+            self.checkpoint()
+            children: list[Pair[TupleRule]] = []
+            if self.jump[expr[0]](expr, children):
                 self.ok()
+                pairs.extend(children)
+                return True
+
+            self.restore()
+
+        return False
+
+    def parse_sequence(
+        self,
+        expression: ast.Sequence,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expressions = expression[1]
+        children: list[Pair[TupleRule]] = []
+
+        # TODO: avoid enumerate in hot path
+        for i, expr in enumerate(expressions):
+            if not self.jump[expr[0]](expr, children):
+                return False
+
+            if i < len(expressions) - 1:
                 self.parse_trivia(children)
-                pairs.extend(children)
 
-                while True:
-                    self.checkpoint()
-                    children = []
+        pairs.extend(children)
+        return True
 
-                    if not self.parse_expression(expr, children):
-                        self.restore()
-                        break
+    def parse_any(
+        self,
+        expression: ast.Any,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.pos < len(self.source):
+            self.pos += 1
+            return True
+        return False
 
-                    self.ok()
-                    self.parse_trivia(children)
-                    pairs.extend(children)
+    def parse_regex(
+        self,
+        expression: ast.Regex,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if match := expression[1].match(self.source, pos=self.pos):  # pyright: ignore[reportUnknownMemberType]
+            self.pos = match.end()
+            return True
+        return False
 
-                return True
+    def parse_group(
+        self,
+        expression: ast.Group,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, tag, expr = expression
+        if tag:
+            with self.tag(tag):
+                return self.jump[expr[0]](expr, pairs)
+        return self.jump[expr[0]](expr, pairs)
 
-            case (ast.REPEAT_EXACT, expr, n):
-                if n <= 0:
-                    return True
+    def parse_positive_predicate(
+        self,
+        expression: ast.PositivePredicate,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[2]
+        self.checkpoint()
+        matched = self.jump[expr[0]](expr, [])
+        self.restore()
+        return matched
 
-                accumulator: list[Pair[TupleRule]] = []
-                match_count = 0
+    def parse_negative_predicate(
+        self,
+        expression: ast.PositivePredicate,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[2]
+        self.checkpoint()
+        self.neg_pred_depth += 1
+        matched = self.jump[expr[0]](expr, [])
+        self.restore()
 
-                self.checkpoint()
+        if matched:
+            # If expr is a rule, by now it has been popped off the stack.
+            # XXX: this could be slow!
+            match expr:
+                case (ast.TUPLE_RULE, rule_name, ex, _):
+                    self.fail(
+                        serialize_expression(ex),
+                        rule_name=rule_name,
+                        force=True,
+                    )
+                case (ast.IDENT, _, rule_name):
+                    self.fail(
+                        serialize_expression(self.rules[rule_name][2]),
+                        rule_name=rule_name,
+                        force=True,
+                    )
+                case _:
+                    self.fail(serialize_expression(expr), force=True)
 
-                while True:
-                    children = []
+        self.neg_pred_depth -= 1
+        return not matched
 
-                    if not self.parse_expression(expr, children):
-                        break
+    def parse_optional(
+        self,
+        expression: ast.Optional,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[1]
+        self.checkpoint()
+        children: list[Pair[TupleRule]] = []
 
-                    self.parse_trivia(children)
-                    accumulator.extend(children)
-                    match_count += 1
+        if self.jump[expr[0]](expr, children):
+            self.ok()
+            pairs.extend(children)
+            return True
 
-                    if match_count >= n:
-                        break
+        self.restore()
+        return True
 
-                if match_count == n:
-                    pairs.extend(accumulator)
-                    self.ok()
-                    return True
+    def parse_repeat(
+        self,
+        expression: ast.Repeat,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[1]
+        while True:
+            self.checkpoint()
+            children: list[Pair[TupleRule]] = []
 
+            if not self.jump[expr[0]](expr, children):
                 self.restore()
-                return False
+                break
 
-            case (ast.REPEAT_MIN, expr, n):
-                accumulator = []
-                match_count = 0
+            self.ok()
+            self.parse_trivia(children)
+            pairs.extend(children)
 
-                self.checkpoint()
+        return True
 
-                while True:
-                    self.checkpoint()
-                    children = []
+    def parse_repeat_once(
+        self,
+        expression: ast.RepeatOnce,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[1]
+        children: list[Pair[TupleRule]] = []
 
-                    if not self.parse_expression(expr, children):
-                        self.restore()
-                        break
+        self.checkpoint()
 
-                    self.ok()
-                    self.parse_trivia(children)
-                    accumulator.extend(children)
-                    match_count += 1
+        if not self.jump[expr[0]](expr, children):
+            self.restore()
+            return False
 
-                if match_count >= n:
-                    pairs.extend(accumulator)
-                    self.ok()
-                    return True
+        self.ok()
+        self.parse_trivia(children)
+        pairs.extend(children)
 
+        while True:
+            self.checkpoint()
+            children = []
+
+            if not self.jump[expr[0]](expr, children):
                 self.restore()
-                return False
+                break
 
-            case (ast.REPEAT_MAX, expr, n):
-                if n <= 0:
-                    return True
+            self.ok()
+            self.parse_trivia(children)
+            pairs.extend(children)
 
-                accumulator = []
-                match_count = 0
+        return True
 
-                self.checkpoint()
+    def parse_repeat_exact(
+        self,
+        expression: ast.RepeatExact,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, expr, n = expression
+        if n <= 0:
+            return True
 
-                while True:
-                    children = []
+        accumulator: list[Pair[TupleRule]] = []
+        match_count = 0
 
-                    if not self.parse_expression(expr, children):
-                        break
+        self.checkpoint()
 
-                    accumulator.extend(children)
-                    match_count += 1
+        while True:
+            children: list[Pair[TupleRule]] = []
 
-                    if match_count >= n:
-                        break
+            if not self.jump[expr[0]](expr, children):
+                break
 
-                    children = []
-                    self.parse_trivia(children)
-                    accumulator.extend(children)
+            self.parse_trivia(children)
+            accumulator.extend(children)
+            match_count += 1
 
-                if match_count <= n:
-                    pairs.extend(accumulator)
-                    self.ok()
-                    return True
+            if match_count >= n:
+                break
 
+        if match_count == n:
+            pairs.extend(accumulator)
+            self.ok()
+            return True
+
+        self.restore()
+        return False
+
+    def parse_repeat_min(
+        self,
+        expression: ast.RepeatMin,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, expr, n = expression
+        accumulator: list[Pair[TupleRule]] = []
+        match_count = 0
+
+        self.checkpoint()
+
+        while True:
+            self.checkpoint()
+            children: list[Pair[TupleRule]] = []
+
+            if not self.jump[expr[0]](expr, children):
                 self.restore()
-                return False
+                break
 
-            case (ast.REPEAT_MIN_MAX, expr, min_, max_):
-                accumulator = []
-                match_count = 0
+            self.ok()
+            self.parse_trivia(children)
+            accumulator.extend(children)
+            match_count += 1
 
-                self.checkpoint()
+        if match_count >= n:
+            pairs.extend(accumulator)
+            self.ok()
+            return True
 
-                while True:
-                    self.checkpoint()
-                    children = []
+        self.restore()
+        return False
 
-                    if not self.parse_expression(expr, children):
-                        self.restore()
-                        break
+    def parse_repeat_max(
+        self,
+        expression: ast.RepeatMax,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, expr, n = expression
+        if n <= 0:
+            return True
 
-                    self.ok()
-                    self.parse_trivia(children)
-                    accumulator.extend(children)
-                    match_count += 1
+        accumulator: list[Pair[TupleRule]] = []
+        match_count = 0
 
-                    if match_count >= max_:
-                        break
+        self.checkpoint()
 
-                if min_ <= match_count <= max_:
-                    pairs.extend(accumulator)
-                    self.ok()
-                    return True
+        while True:
+            children: list[Pair[TupleRule]] = []
 
+            if not self.jump[expr[0]](expr, children):
+                break
+
+            accumulator.extend(children)
+            match_count += 1
+
+            if match_count >= n:
+                break
+
+            children = []
+            self.parse_trivia(children)
+            accumulator.extend(children)
+
+        if match_count <= n:
+            pairs.extend(accumulator)
+            self.ok()
+            return True
+
+        self.restore()
+        return False
+
+    def parse_repeat_min_max(
+        self,
+        expression: ast.RepeatMinMax,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        _, expr, min_, max_ = expression
+        accumulator: list[Pair[TupleRule]] = []
+        match_count = 0
+
+        self.checkpoint()
+
+        while True:
+            self.checkpoint()
+            children: list[Pair[TupleRule]] = []
+
+            if not self.jump[expr[0]](expr, children):
                 self.restore()
+                break
+
+            self.ok()
+            self.parse_trivia(children)
+            accumulator.extend(children)
+            match_count += 1
+
+            if match_count >= max_:
+                break
+
+        if min_ <= match_count <= max_:
+            pairs.extend(accumulator)
+            self.ok()
+            return True
+
+        self.restore()
+        return False
+
+    def parse_push_literal(
+        self,
+        expression: ast.PushLiteral,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        self.push(expression[2])
+        return True
+
+    def parse_push(
+        self,
+        expression: ast.Push,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        expr = expression[2]
+        start = self.pos
+        children: list[Pair[TupleRule]] = []
+
+        if not self.jump[expr[0]](expr, children):
+            return False
+
+        self.push(self.source[start : self.pos])
+        pairs.extend(children)
+        return True
+
+    def parse_peek_slice(
+        self,
+        expression: ast.PeekSlice,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        pos = self.pos
+
+        for literal in self.peek_slice(expression[2], expression[3]):
+            if self.source.startswith(literal, pos):
+                pos += len(literal)
+                # TODO: parse_trivia?
+            else:
+                self.fail(literal)
                 return False
 
-            case (ast.PUSH_LITERAL, _, value):
-                self.push(value)
-                return True
+        self.pos = pos
+        return True
 
-            case (ast.PUSH, _, expr):
-                start = self.pos
-                children = []
+    def parse_peek(
+        self,
+        expression: ast.Peek,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        peeked = self.peek()
 
-                if not self.parse_expression(expr, children):
-                    return False
+        if peeked is not None and self.source.startswith(peeked, self.pos):
+            self.pos += len(peeked)
+            return True
 
-                self.push(self.source[start : self.pos])
-                pairs.extend(children)
-                return True
+        if peeked:
+            self.fail(peeked)
 
-            case (ast.PEEK_SLICE, _, start, stop):
-                pos = self.pos
+        return False
 
-                for literal in self.peek_slice(start, stop):
-                    if self.source.startswith(literal, pos):
-                        pos += len(literal)
-                        # TODO: parse_trivia?
-                    else:
-                        self.fail(literal)
-                        return False
+    def parse_peek_all(
+        self,
+        expression: ast.PeekAll,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.stack is None:
+            return True
 
-                self.pos = pos
-                return True
+        pos = self.pos
+        length = len(self.stack)
+        children: list[Pair[TupleRule]] = []
 
-            case (ast.PEEK, _):
-                peeked = self.peek()
-
-                if peeked is not None and self.source.startswith(peeked, self.pos):
-                    self.pos += len(peeked)
-                    return True
-
-                if peeked:
-                    self.fail(peeked)
-
+        for i, literal in enumerate(reversed(self.stack)):
+            if not self.source.startswith(literal, pos):
+                self.fail(literal)
                 return False
 
-            case (ast.PEEK_ALL, _):
-                if self.stack is None:
-                    return True
+            pos += len(literal)
 
-                pos = self.pos
-                length = len(self.stack)
-                children = []
+            if i < length - 1:
+                self.parse_trivia(children)
 
-                for i, literal in enumerate(reversed(self.stack)):
-                    if not self.source.startswith(literal, pos):
-                        self.fail(literal)
-                        return False
+        self.pos = pos
+        pairs.extend(children)
+        return True
 
-                    pos += len(literal)
+    def parse_pop(
+        self,
+        expression: ast.Pop,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.stack is None:
+            return False
 
-                    if i < length - 1:
-                        self.parse_trivia(children)
+        peeked = self.peek()
 
-                self.pos = pos
-                pairs.extend(children)
-                return True
+        if peeked is not None and self.source.startswith(peeked, self.pos):
+            self.stack.pop()
+            self.pos += len(peeked)
+            return True
 
-            case (ast.POP, _):
-                if self.stack is None:
-                    return False
+        if peeked:
+            self.fail(peeked)
 
-                peeked = self.peek()
+        return False
 
-                if peeked is not None and self.source.startswith(peeked, self.pos):
-                    self.stack.pop()
-                    self.pos += len(peeked)
-                    return True
+    def parse_pop_all(
+        self,
+        expression: ast.PopAll,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.stack is None:
+            return True
 
-                if peeked:
-                    self.fail(peeked)
+        pos = self.pos
+        children: list[Pair[TupleRule]] = []
+        length = len(self.stack)
 
+        for i, literal in enumerate(reversed(self.stack)):
+            if not self.source.startswith(literal, pos):
+                self.fail(literal)
                 return False
 
-            case (ast.POP_ALL, _):
-                if self.stack is None:
-                    return True
+            pos += len(literal)
 
-                pos = self.pos
-                children = []
-                length = len(self.stack)
+            if i < length - 1:
+                self.parse_trivia(children)
 
-                for i, literal in enumerate(reversed(self.stack)):
-                    if not self.source.startswith(literal, pos):
-                        self.fail(literal)
-                        return False
+        self.stack.clear()
+        self.pos = pos
+        pairs.extend(children)
+        return True
 
-                    pos += len(literal)
+    def parse_drop(
+        self,
+        expression: ast.Drop,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.stack:
+            self.stack.pop()
+            return True
 
-                    if i < length - 1:
-                        self.parse_trivia(children)
+        self.fail("drop from empty stack")
+        return False
 
-                self.stack.clear()
-                self.pos = pos
-                pairs.extend(children)
-                return True
+    def parse_string(
+        self,
+        expression: ast.String,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        value = expression[1]
+        if self.source.startswith(value, self.pos):
+            self.pos += len(value)
+            return True
 
-            case (ast.DROP, _):
-                if self.stack:
-                    self.stack.pop()
-                    return True
+        self.fail(json.dumps(value))
+        return False
 
-                self.fail("drop from empty stack")
-                return False
+    def parse_ci_string(
+        self,
+        expression: ast.CiString,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        value = expression[1]
+        if self.source[self.pos : self.pos + len(value)].lower() == value.lower():
+            self.pos += len(value)
+            return True
 
-            case (ast.STRING, value):
-                if self.source.startswith(value, self.pos):
-                    self.pos += len(value)
-                    return True
+        self.fail(json.dumps(value))
+        return False
 
-                self.fail(json.dumps(value))
-                return False
+    def parse_range(
+        self,
+        expression: ast.Range,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        if self.pos >= len(self.source):
+            return False
 
-            case (ast.CI_STRING, value):
-                if (
-                    self.source[self.pos : self.pos + len(value)].lower()
-                    == value.lower()
-                ):
-                    self.pos += len(value)
-                    return True
+        _, _, start, stop = expression
+        ch = ord(self.source[self.pos])
 
-                self.fail(json.dumps(value))
-                return False
+        if ch >= ord(start) and ch <= ord(stop):
+            self.pos += 1
+            return True
 
-            case (ast.RANGE, _, start, stop):
-                if self.pos >= len(self.source):
-                    return False
+        self.fail(f"{start!r}..{stop!r}")
+        return False
 
-                ch = ord(self.source[self.pos])
+    def parse_soi(
+        self,
+        expression: ast.Soi,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        return self.pos == 0
 
-                if ch >= ord(start) and ch <= ord(stop):
-                    self.pos += 1
-                    return True
+    def parse_eoi(
+        self,
+        expression: ast.Eoi,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        return self.pos >= len(self.source)
 
-                self.fail(f"{start!r}..{stop!r}")
-                return False
+    def parse_skip_until(
+        self,
+        expression: ast.SkipUntil,
+        pairs: list[Pair[TupleRule]],
+    ) -> bool:
+        s = self.source
+        best_index = len(s)
 
-            case (ast.SOI, _):
-                return self.pos == 0
+        for sub in expression[1]:
+            pos = s.find(sub, self.pos)
+            if pos != -1 and pos < best_index:
+                best_index = pos
 
-            case (ast.EOI, _):
-                return self.pos >= len(self.source)
-
-            case (ast.SKIP_UNTIL, subs):
-                s = self.source
-                best_index = len(s)
-
-                for sub in subs:
-                    pos = s.find(sub, self.pos)
-                    if pos != -1 and pos < best_index:
-                        best_index = pos
-
-                self.pos = best_index
-                return True
+        self.pos = best_index
+        return True
