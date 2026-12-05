@@ -411,7 +411,6 @@ class _Interpreter:
 
         if matched:
             # If expr is a rule, by now it has been popped off the stack.
-            # XXX: this could be slow!
             match expr:
                 case (ast.TUPLE_RULE, rule_name, ex, _):
                     self.fail(

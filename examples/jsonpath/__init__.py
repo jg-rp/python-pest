@@ -1,10 +1,8 @@
-from ._types import JSONValue
 from .jsonpath import JSONPathParser
 from .node import JSONPathNodeList
 from .query import JSONPathQuery
 
 __all__ = (
-    "JSONValue",
     "JSONPathParser",
     "JSONPathNodeList",
     "JSONPathQuery",
@@ -15,7 +13,7 @@ __all__ = (
 DEFAULT_PARSER = JSONPathParser()
 
 
-def find(query: str, data: JSONValue) -> JSONPathNodeList:
+def find(query: str, data: object) -> JSONPathNodeList:
     return DEFAULT_PARSER.parse(query).find(data)
 
 

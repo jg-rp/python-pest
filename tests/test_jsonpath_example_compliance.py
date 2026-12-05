@@ -7,7 +7,7 @@ import operator
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 
@@ -17,15 +17,12 @@ from examples.jsonpath.exceptions import JSONPathError
 from examples.jsonpath.jsonpath import JSONPathParser
 from pest import Parser
 
-if TYPE_CHECKING:
-    from examples.jsonpath import JSONValue
-
 
 @dataclass
 class Case:
     name: str
     selector: str
-    document: JSONValue = None
+    document: object = None
     result: Any = None
     result_paths: list[Any] | None = None
     results: list[Any] | None = None
@@ -34,17 +31,7 @@ class Case:
     tags: list[str] = field(default_factory=list[str])
 
 
-# TODO: update the example to use regex, we depend on it now.
-SKIP = {
-    "functions, match, filter, match function, unicode char class, uppercase",
-    "functions, match, filter, match function, unicode char class negated, uppercase",
-    "functions, match, dot matcher on \\u2028",
-    "functions, match, dot matcher on \\u2029",
-    "functions, search, filter, search function, unicode char class, uppercase",
-    "functions, search, filter, search function, unicode char class negated, uppercase",
-    "functions, search, dot matcher on \\u2028",
-    "functions, search, dot matcher on \\u2029",
-}
+SKIP: set[str] = set()
 
 
 def cases() -> list[Case]:
@@ -66,11 +53,7 @@ def jsonpath(request: pytest.FixtureRequest) -> JSONPathParser:
     with open("examples/jsonpath/jsonpath.pest") as fd:
         parser = Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
 
-    # TODO: update the example to accept a parser argument
-    class JSONPathParser_(JSONPathParser):  # noqa: N801
-        PARSER = parser
-
-    return JSONPathParser_()
+    return JSONPathParser(parser)
 
 
 @pytest.mark.parametrize("case", valid_cases(), ids=operator.attrgetter("name"))

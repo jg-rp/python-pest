@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 
-class Rule(StrEnum):
+class Rules(StrEnum):
     """Grammar rules."""
 
     EOI = "EOI"

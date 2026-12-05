@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from .serialize import canonical_string
-
-if TYPE_CHECKING:
-    from ._types import JSONValue
 
 
 class JSONPathNode:
@@ -21,7 +16,7 @@ class JSONPathNode:
     __slots__ = ("value", "location", "root")
 
     def __init__(
-        self, *, value: object, location: tuple[int | str, ...], root: JSONValue
+        self, *, value: object, location: tuple[int | str, ...], root: object
     ) -> None:
         self.value: object = value
         self.location: tuple[int | str, ...] = location
