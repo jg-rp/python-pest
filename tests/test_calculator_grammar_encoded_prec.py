@@ -20,7 +20,10 @@ from pest import Parser, PestParsingError
 
 @pytest.fixture(scope="module", params=["optimized", "unoptimized"])
 def parse(request: pytest.FixtureRequest) -> Callable[[str], Expression]:
-    parser_ = Parser.from_grammar(GRAMMAR, optimize=request.param == "optimized")
+    if request.param == "optimized":
+        parser_ = Parser.from_grammar(GRAMMAR)
+    else:
+        parser_ = Parser.from_grammar(GRAMMAR, optimizer=None)
     return partial(parse_, parser=parser_)
 
 

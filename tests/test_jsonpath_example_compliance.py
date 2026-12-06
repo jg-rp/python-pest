@@ -51,7 +51,12 @@ def invalid_cases() -> list[Case]:
 @pytest.fixture(params=["optimized", "unoptimized"], scope="module")
 def jsonpath(request: pytest.FixtureRequest) -> JSONPathParser:
     with open("examples/jsonpath/jsonpath.pest") as fd:
-        parser = Parser.from_grammar(fd.read(), optimize=request.param == "optimized")
+        grammar = fd.read()
+
+    if request.param == "optimized":
+        parser = Parser.from_grammar(grammar)
+    else:
+        parser = Parser.from_grammar(grammar, optimizer=None)
 
     return JSONPathParser(parser)
 

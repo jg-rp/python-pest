@@ -34,7 +34,7 @@ program      =   { SOI ~ expr ~ EOI }
       ident  =  @{ ASCII_ALPHA+ }
 """
 
-PARSER = Parser.from_grammar(GRAMMAR, optimize=True)
+PARSER = Parser.from_grammar(GRAMMAR)
 
 type Expression = VarExpr | IntExpr | PrefixExpr | InfixExpr | PostfixExpr
 
@@ -112,7 +112,7 @@ POSTFIX_OPERATORS = frozenset(
 
 
 class CalculatorSyntaxError(Exception):
-    """Exception raised when there is a syntax error in our calculator grammar."""
+    """Exception raised when there is a syntax error in an expression."""
 
 
 @dataclass(slots=True)

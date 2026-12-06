@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from ._generate import generate_module
 from ._state import State
@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from .grammar._nodes import Rule
 
 
+class _Optimizer(Protocol):
+    def optimize(self, rules: dict[str, Rule]) -> dict[str, Rule]: ...
+
+
 class Parser:
     __slots__ = ("doc", "rules")
 
@@ -23,11 +27,14 @@ class Parser:
         self.doc = doc
 
     @classmethod
-    def from_grammar(cls, grammar: str, *, optimize: bool = False) -> Parser:
+    def from_grammar(
+        cls, grammar: str, *, optimizer: _Optimizer | None = Optimizer
+    ) -> Parser:
         """Parse a grammar definition and return a new `Parser` for it.
 
         Args:
-            grammar: The grammar definition as a string.
+            grammar: Pest grammar.
+            optimizer: Pest rule optimizer.
 
         Returns:
             Parser: A new parser instance for the given grammar.
@@ -38,8 +45,8 @@ class Parser:
         rules, doc = Grammar.parse(grammar)
         rules = {**BUILTIN_RULES, **rules}
 
-        if optimize:
-            rules = Optimizer.optimize(rules)
+        if optimizer:
+            rules = optimizer.optimize(rules)
 
         return cls(rules, doc)
 

@@ -27,17 +27,17 @@ def parser(request: pytest.FixtureRequest) -> _Parser:
 
     match request.param:
         case "unoptimized":
-            return Parser.from_grammar(grammar, optimize=False)
+            return Parser.from_grammar(grammar, optimizer=None)
 
         case "optimized":
-            return Parser.from_grammar(grammar, optimize=True)
+            return Parser.from_grammar(grammar)
 
         case "generated":
-            parser_ = Parser.from_grammar(grammar, optimize=False)
+            parser_ = Parser.from_grammar(grammar, optimizer=None)
             return Interpreter(tuple_rules(parser_.rules))
 
         case "generated optimized":
-            parser_ = Parser.from_grammar(grammar, optimize=True)
+            parser_ = Parser.from_grammar(grammar)
             return Interpreter(tuple_rules(parser_.rules))
 
         case _:
