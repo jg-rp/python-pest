@@ -6,6 +6,7 @@ from .exceptions import PestError, PestParsingError
 from .grammar._builtin import BUILTIN_RULES
 from .grammar._nodes import Rule
 from .grammar.exceptions import PestGrammarError, PestGrammarSyntaxError
+from .grammar.optimizer import Optimizer
 from .pairs import (
     EitherRule,
     End,
@@ -28,6 +29,7 @@ __all__ = (
     "EitherRule",
     "End",
     "Interpreter",
+    "Optimizer",
     "Pair",
     "Pairs",
     "Parser",

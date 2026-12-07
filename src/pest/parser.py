@@ -32,15 +32,22 @@ class Parser:
     ) -> Parser:
         """Parse a grammar definition and return a new `Parser` for it.
 
-        Args:
-            grammar: Pest grammar.
-            optimizer: Pest rule optimizer.
+        Parameters
+        ----------
+        grammar
+            Pest grammar.
+        optimizer
+            Pest rule optimizer.
 
-        Returns:
-            Parser: A new parser instance for the given grammar.
+        Returns
+        -------
+        parser
+            A new parser instance for the given grammar.
 
-        Raises:
-            PestGrammarSyntaxError: If `grammar` is invalid.
+        Raises
+        ------
+        PestGrammarSyntaxError
+            If `grammar` is invalid.
         """
         rules, doc = Grammar.parse(grammar)
         rules = {**BUILTIN_RULES, **rules}
@@ -51,21 +58,28 @@ class Parser:
         return cls(rules, doc)
 
     def parse(self, start_rule: str, text: str, *, start_pos: int = 0) -> Pairs[Rule]:
-        """Parse `text` starting from the specified `start_rule`.
+        """Parse `text` starting from `start_rule`.
 
-        Args:
-            start_rule: The name of the rule to start parsing from.
-            text: The input string to parse.
-            start_pos: The position in the input string to start parsing from
-                (default: 0).
+        Parameters
+        ----------
+        start_rule
+            The name of the rule to start parsing from.
+        text
+            The input text to parse.
+        start_pos
+            The position in the input text to start parsing from (default: 0).
 
-        Returns:
-            Pairs: The parse tree as a `Pairs` object.
+        Returns
+        -------
+        pairs
+            The parse tree.
 
-        Raises:
-            KeyError: If `start_rule` is not a valid rule name.
-            PestParsingError: If the input `text` cannot be parsed according to the
-                grammar.
+        Raises
+        ------
+        KeyError
+            If `start_rule` is not a valid rule name.
+        PestParsingError
+            If `text` cannot be parsed according to the grammar.
         """
         pairs: list[Pair[Rule]] = []
         state = State(self.rules, text, start_pos)
@@ -88,16 +102,20 @@ class Parser:
     def generate(self) -> str:
         """Return a generated parser as Python module source code.
 
-        Returns:
-            str: The generated Python source code for the parser.
+        Returns
+        -------
+        module
+            Generated Python source code for the parser.
         """
         return generate_module(self.rules)
 
     def tree_view(self) -> str:
         """Return a tree view for each rule in this grammar.
 
-        Returns:
-            str: A string representation of the grammar's rule tree.
+        Returns
+        -------
+        tree
+            A string representation of the grammar's rule tree.
         """
         trees = [
             tree_view(rule)

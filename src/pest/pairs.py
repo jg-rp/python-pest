@@ -28,9 +28,12 @@ Token: TypeAlias = Union["Start[RuleT_co]", "End[RuleT_co]"]
 class Start(Generic[RuleT_co]):
     """A token indicating the start of a rule.
 
-    Arguments:
-        rule: name of the matched rule.
-        pos: start position in Unicode code points.
+    Parameters
+    ----------
+    rule
+        Name of the matched rule.
+    pos
+        Start position in Unicode code points.
     """
 
     rule: RuleT_co
@@ -41,9 +44,12 @@ class Start(Generic[RuleT_co]):
 class End(Generic[RuleT_co]):
     """A token indicating the end of a rule.
 
-    Arguments:
-        rule: name of the matched rule.
-        pos: start position in Unicode code points.
+    Parameters
+    ----------
+    rule
+        Name of the matched rule.
+    pos
+        Start position in Unicode code points.
     """
 
     rule: RuleT_co
@@ -130,11 +136,7 @@ class Position:
         raise IndexError
 
     def line_col(self) -> tuple[int, int]:
-        """Return the line and column number of this position.
-
-        Returns:
-            A tuple (line_number, column_number), both 1-based.
-        """
+        """Return the line and column number of this position."""
         lines = self.text.splitlines(keepends=True)
         cumulative_length = 0
         target_line_index = -1
@@ -167,13 +169,20 @@ class Pair(Generic[RuleT_co]):
     Represents a node in the parse tree, corresponding to a matched rule and its
     children.
 
-    Args:
-        input_: The input string.
-        start: Start position in the input.
-        end: End position in the input.
-        rule: The rule or rule frame this pair represents.
-        children: List of child pairs (subrules).
-        tag: Optional tag for this node.
+    Parameters
+    ----------
+    input_
+        The input string.
+    start
+        Start position in `input_`.
+    end
+        End position in `input_`.
+    rule
+        The rule that generated the token pair.
+    children
+        Token pairs matched by sub rules.
+    tag
+        Optional tag for this node.
     """
 
     __slots__ = ("children", "end", "input", "name", "rule", "start", "tag")
@@ -293,8 +302,10 @@ class Pairs(Sequence[Pair[RuleT_co]]):
 
     Provides sequence and utility methods for working with lists of Pair objects.
 
-    Args:
-        pairs: List of Pair objects.
+    Parameters
+    ----------
+    pairs
+        List of :class:`pest.Pair` instances.
     """
 
     __slots__ = ("_pairs",)
@@ -335,11 +346,10 @@ class Pairs(Sequence[Pair[RuleT_co]]):
     def dumps(self, *, compact: bool = True) -> str:
         """Return a JSON formatted string representation of this node.
 
-        Args:
-            compact: If True, returns a compact string; otherwise, pretty-prints JSON.
-
-        Returns:
-            A string representation of the pairs.
+        Parameters
+        ----------
+        compact
+            If True, returns a compact string; otherwise, pretty-prints JSON.
         """
         if compact:
             return "\n".join(pair.dumps() for pair in self._pairs)
@@ -357,21 +367,16 @@ class Pairs(Sequence[Pair[RuleT_co]]):
             yield from _flatten(pair)
 
     def first(self) -> Pair[RuleT_co]:
-        """Return the single root pair.
-
-        Returns:
-            The first Pair in the sequence.
-        """
+        """Return the single root pair."""
         return self[0]
 
     def find_first_tagged(self, label: str) -> Pair[RuleT_co] | None:
         """Finds the first pair that has its node tagged with `label`.
 
-        Args:
-            label: The tag to search for.
-
-        Returns:
-            The first Pair with the given tag, or None if not found.
+        Parameters
+        ----------
+        label
+            The tag to search for.
         """
         for pair in self.flatten():
             if pair.tag == label:
@@ -381,11 +386,10 @@ class Pairs(Sequence[Pair[RuleT_co]]):
     def find_tagged(self, label: str) -> Iterator[Pair[RuleT_co]]:
         """Iterate over pairs tagged with `label`.
 
-        Args:
-            label: The tag to search for.
-
-        Returns:
-            An iterator over all Pairs with the given tag.
+        Parameters
+        ----------
+        label
+            The tag to search for.
         """
         return (p for p in self.flatten() if p.tag == label)
 
@@ -403,11 +407,7 @@ class Stream(Generic[RuleT_co]):
         self.pairs: list[Pair[RuleT_co]] = pairs
 
     def next(self) -> Pair[RuleT_co] | None:
-        """Return the next pair and advance the stream.
-
-        Returns:
-            The next Pair, or None if at the end of the stream.
-        """
+        """Return the next pair and advance the stream."""
         if self.pos < len(self.pairs):
             pair = self.pairs[self.pos]
             self.pos += 1
@@ -420,11 +420,7 @@ class Stream(Generic[RuleT_co]):
             self.pos -= 1
 
     def peek(self) -> Pair[RuleT_co] | None:
-        """Return the next pair without advancing the stream.
-
-        Returns:
-            The next Pair, or None if at the end of the stream.
-        """
+        """Return the next pair without advancing the stream."""
         if self.pos < len(self.pairs):
             return self.pairs[self.pos]
         return None

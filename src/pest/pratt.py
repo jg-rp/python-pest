@@ -13,11 +13,7 @@ ExprT = TypeVar("ExprT")
 
 
 class PrattParser(ABC, Generic[ExprT, RuleT_co]):
-    """Generic Pratt parser base class operating on a pest `Stream` of `Pair`s.
-
-    Subclasses define how to construct AST nodes by overriding the four
-    abstract parse_* methods and providing operator-precedence tables.
-    """
+    """Generic Pratt parser base class operating on a :class:`pest.Stream`."""
 
     PREFIX_OPS: ClassVar[dict[str, int]] = {}
     """Mapping of prefix operator rule names to precedence levels."""
@@ -29,16 +25,16 @@ class PrattParser(ABC, Generic[ExprT, RuleT_co]):
     """Mapping of infix operator rule names to (precedence, right_associative)."""
 
     LEFT_ASSOC = False
-    """An alias for `False`.
+    """An alias for ``False``.
     
-    Use it as the second item in `INFIX_OPS` values, right_associative, for
+    Use it as the second item in ``INFIX_OPS`` values, right_associative, for
     improved readability.
     """
 
     RIGHT_ASSOC = True
-    """An alias for `True`.
+    """An alias for ``True``.
     
-    Use it as the second item in `INFIX_OPS` values, right_associative, for
+    Use it as the second item in ``INFIX_OPS`` values, right_associative, for
     improved readability.
     """
 
@@ -59,7 +55,7 @@ class PrattParser(ABC, Generic[ExprT, RuleT_co]):
         """Build a node for an infix operator expression."""
 
     def parse_expr(self, stream: Stream[RuleT_co], min_prec: int = 0) -> ExprT:
-        """Parse an expression from a pest `Stream` using Pratt precedence rules."""
+        """Parse an expression from a :class:`pest.Stream` using."""
         token: Pair[RuleT_co] | None = stream.next()
         if token is None:
             raise SyntaxError("Unexpected end of expression")

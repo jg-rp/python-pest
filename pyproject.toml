@@ -1,6 +1,6 @@
 [project]
 name = "python-pest"
-version = "0.1.1"
+version = "0.2.0"
 description = "A general purpose parser written in Python."
 readme = "README.md"
 authors = [{ name = "James Prior", email = "jamesgr.prior@gmail.com" }]
@@ -31,13 +31,16 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "click==8.2.1",
-    "mkdocs-material>=9.6.21",
-    "mkdocstrings[python]>=0.30.1",
+    "furo>=2025.12.19",
+    "ghp-import>=2.1.0",
     "mypy>=2.4.1",
     "pytest>=8.4.1",
     "pytest-cov>=6.2.1",
     "ruff>=0.12.10",
+    "sphinx>=9.1.1",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx-design>=0.8.0",
+    "twine>=7.0.0",
     "types-regex>=2025.7.34.20250809",
 ]
 
@@ -69,7 +72,7 @@ exclude = [
   "dist",
   "node_modules",
   "venv",
-  "examples/**/parser.py",
+  "docs/*",
 ]
 
 target-version = "py312"
