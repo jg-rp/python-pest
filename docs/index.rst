@@ -140,11 +140,13 @@ generated parser manually.
             import sys
             from enum import StrEnum
 
+            import regex
+
             from pest import Interpreter, Pairs, TupleRule
 
             # fmt: off
             # ruff: disable[Q000,E501]
-            RULES: dict[str, TupleRule] = {
+            _RULES: dict[str, TupleRule] = {
             'array': (29, 'array', (25, ((28, '['), (6, None, 'int_list'), (28, ']'))), 0),
             'int_list': (29, 'int_list',
                         (25, ((6, None, 'int'), (24, (25, ((28, ','), (6, None, 'int')))))), 0),
@@ -156,7 +158,7 @@ generated parser manually.
             # ruff: enable[Q000,E501]
             # fmt: on
 
-            INTERPRETER = Interpreter(RULES)
+            _INTERPRETER = Interpreter(_RULES)
 
 
             class Rules(StrEnum):
@@ -181,7 +183,7 @@ generated parser manually.
                     KeyError: If `start_rule` is not a valid rule name.
                     PestParsingError: If `text` cannot be parsed with the grammar.
                 """
-                return INTERPRETER.parse(start_rule, text, start_pos=start_pos)
+                return _INTERPRETER.parse(start_rule, text, start_pos=start_pos)
 
 
             def main() -> None:
@@ -237,6 +239,7 @@ generated parser manually.
             if __name__ == "__main__":
                 main()
 
+
 Now we can import the generated parser and parse text without processing the grammar
 first.
 
@@ -256,6 +259,11 @@ first.
     print(numbers)
     # [1, 2, 3, 42]
 
+.. attention::
+
+    The internal representation of rules in generated modules is expected to change
+    between Pest versions. It is important that the same version of Pest is used for
+    generating a parser and using the generated parser.
 
 More examples
 -------------
