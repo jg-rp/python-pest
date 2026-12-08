@@ -5,113 +5,133 @@ https://github.com/pest-parser/pest/blob/master/derive/tests/reporting.rs.
 See LICENSE_PEST.txt
 """
 
+from typing import Protocol
+
 import pytest
 
-from pest import Parser
-from pest import PestParsingError
+from pest import EitherRule, Interpreter, Pairs, Parser, PestParsingError
+from pest._generate import tuple_rules
 
 
-@pytest.fixture(scope="module")
-def grammar() -> str:
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
+
+
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/reporting.pest", encoding="utf-8") as fd:
-        return fd.read()
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimizer=None)
+
+        case "optimized":
+            return Parser.from_grammar(grammar)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimizer=None)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_choices(parser: Parser) -> None:
+def test_choices(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("choices", "x")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["a", "b", "c"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == ["a", "b", "c"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 0
 
 
-def test_choice_no_progress(parser: Parser) -> None:
+def test_choice_no_progress(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("choices_no_progress", "x")
 
     err = exec_info.value
-    state = err.state
     # XXX: we differ from Rust pest here
-    assert list(state.furthest_expected) == ["a", "b", "c"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == ["a", "b", "c"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 0
 
 
-def test_choice_a_progress(parser: Parser) -> None:
+def test_choice_a_progress(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("choices_a_progress", "a")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["a"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 1
+    assert list(err.furthest_expected) == ["a"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 1
 
 
-def test_choice_b_progress(parser: Parser) -> None:
+def test_choice_b_progress(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("choices_b_progress", "b")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["b"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 1
+    assert list(err.furthest_expected) == ["b"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 1
 
 
-def test_nested(parser: Parser) -> None:
+def test_nested(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("level1", "x")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["a", "b", "c"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == ["a", "b", "c"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 0
 
 
-def test_negative(parser: Parser) -> None:
+def test_negative(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("negative", "x")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == []
-    assert list(state.furthest_unexpected) == ["d"]
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == []
+    assert list(err.furthest_unexpected) == ["d"]
+    assert err.furthest_pos == 0
 
 
-def test_negative_match(parser: Parser) -> None:
+def test_negative_match(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("negative_match", "x")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["b"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == ["b"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 0
 
 
-def test_mixed(parser: Parser) -> None:
+def test_mixed(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("mixed", "x")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["a"]
-    assert list(state.furthest_unexpected) == ["d"]
-    assert state.furthest_pos == 0
+    assert list(err.furthest_expected) == ["a"]
+    assert list(err.furthest_unexpected) == ["d"]
+    assert err.furthest_pos == 0
 
 
-def test_mixed_progress(parser: Parser) -> None:
+def test_mixed_progress(parser: _Parser) -> None:
     with pytest.raises(PestParsingError) as exec_info:
         parser.parse("mixed_progress", "b")
 
     err = exec_info.value
-    state = err.state
-    assert list(state.furthest_expected) == ["a"]
-    assert list(state.furthest_unexpected) == []
-    assert state.furthest_pos == 1
+    assert list(err.furthest_expected) == ["a"]
+    assert list(err.furthest_unexpected) == []
+    assert err.furthest_pos == 1

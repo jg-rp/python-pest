@@ -1,5 +1,3 @@
-"""Helper functions for serializing compiled JSONPath queries."""
-
 import json
 
 

@@ -1,36 +1,66 @@
+from typing import Protocol
+
 import pytest
 
-from .conftest import ParserLike as Parser
+from pest import EitherRule, Interpreter, Pairs, Parser
+from pest._generate import tuple_rules
 
 
-@pytest.fixture(scope="module")
-def grammar() -> str:
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
+
+
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/json.pest", encoding="utf-8") as fd:
-        return fd.read()
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimizer=None)
+
+        case "optimized":
+            return Parser.from_grammar(grammar)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimizer=None)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_null_rule(parser: Parser) -> None:
+def test_null_rule(parser: _Parser) -> None:
     pairs = parser.parse("null", "null")
     assert pairs.dump() == [
         {"rule": "null", "span": {"str": "null", "start": 0, "end": 4}, "inner": []}
     ]
 
 
-def test_bool_rule(parser: Parser) -> None:
+def test_bool_rule(parser: _Parser) -> None:
     pairs = parser.parse("bool", "false")
     assert pairs.dump() == [
         {"rule": "bool", "span": {"str": "false", "start": 0, "end": 5}, "inner": []}
     ]
 
 
-def test_number_rule_zero(parser: Parser) -> None:
+def test_number_rule_zero(parser: _Parser) -> None:
     pairs = parser.parse("number", "0")
     assert pairs.dump() == [
         {"rule": "number", "span": {"str": "0", "start": 0, "end": 1}, "inner": []}
     ]
 
 
-def test_number_rule_float(parser: Parser) -> None:
+def test_number_rule_float(parser: _Parser) -> None:
     pairs = parser.parse("number", "100.001")
     assert pairs.dump() == [
         {
@@ -41,7 +71,7 @@ def test_number_rule_float(parser: Parser) -> None:
     ]
 
 
-def test_number_rule_float_exp(parser: Parser) -> None:
+def test_number_rule_float_exp(parser: _Parser) -> None:
     pairs = parser.parse("number", "100.001E+100")
     assert pairs.dump() == [
         {
@@ -52,7 +82,7 @@ def test_number_rule_float_exp(parser: Parser) -> None:
     ]
 
 
-def test_number_rule_minus_zero(parser: Parser) -> None:
+def test_number_rule_minus_zero(parser: _Parser) -> None:
     pairs = parser.parse("number", "-0")
     assert pairs.dump() == [
         {
@@ -63,7 +93,7 @@ def test_number_rule_minus_zero(parser: Parser) -> None:
     ]
 
 
-def test_string_rule_with_escape(parser: Parser) -> None:
+def test_string_rule_with_escape(parser: _Parser) -> None:
     pairs = parser.parse("string", '"asd\\u0000\\""')
     assert pairs.dump() == [
         {
@@ -74,7 +104,7 @@ def test_string_rule_with_escape(parser: Parser) -> None:
     ]
 
 
-def test_array_rule_empty(parser: Parser) -> None:
+def test_array_rule_empty(parser: _Parser) -> None:
     pairs = parser.parse("array", "[ ]")
     assert pairs.dump() == [
         {
@@ -85,7 +115,7 @@ def test_array_rule_empty(parser: Parser) -> None:
     ]
 
 
-def test_array_rule(parser: Parser) -> None:
+def test_array_rule(parser: _Parser) -> None:
     pairs = parser.parse("array", '[0.0e1, false, null, "a", [0]]')
     assert pairs.dump() == [
         {
@@ -168,7 +198,7 @@ def test_array_rule(parser: Parser) -> None:
     ]
 
 
-def test_object_rule(parser: Parser) -> None:
+def test_object_rule(parser: _Parser) -> None:
     pairs = parser.parse("object", '{"a" : 3, "b" : [{}, 3]}')
     assert pairs.dump() == [
         {
@@ -263,14 +293,14 @@ def test_object_rule(parser: Parser) -> None:
     ]
 
 
-def test_example(parser: Parser) -> None:
+def test_example(parser: _Parser) -> None:
     with open("tests/examples/example.json", encoding="utf-8") as fd:
         example = fd.read()
 
     parser.parse("json", example)
 
 
-def test_line_col_span(parser: Parser) -> None:
+def test_line_col_span(parser: _Parser) -> None:
     with open("tests/examples/example.json", encoding="utf-8") as fd:
         example = fd.read()
 

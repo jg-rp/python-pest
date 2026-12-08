@@ -5,27 +5,55 @@ https://github.com/pest-parser/pest/blob/master/vm/tests/grammar.rs.
 See LICENSE_PEST.txt
 """
 
+from typing import Protocol
+
 import pytest
 
-from pest import PestParsingError
+from pest import EitherRule, Interpreter, Pairs, Parser, PestParsingError
+from pest._generate import tuple_rules
 
-from .conftest import ParserLike as Parser
+
+class _Parser(Protocol):
+    def parse(self, start_rule: str, text: str) -> Pairs[EitherRule]: ...
 
 
-@pytest.fixture(scope="module")
-def grammar() -> str:
+@pytest.fixture(
+    scope="module",
+    params=["unoptimized", "optimized", "generated", "generated optimized"],
+)
+def parser(request: pytest.FixtureRequest) -> _Parser:
     with open("tests/grammars/grammar.pest", encoding="utf-8") as fd:
-        return fd.read()
+        grammar = fd.read()
+
+    match request.param:
+        case "unoptimized":
+            return Parser.from_grammar(grammar, optimizer=None)
+
+        case "optimized":
+            return Parser.from_grammar(grammar)
+
+        case "generated":
+            parser_ = Parser.from_grammar(grammar, optimizer=None)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case "generated optimized":
+            parser_ = Parser.from_grammar(grammar)
+            return Interpreter(tuple_rules(parser_.rules))
+
+        case _:
+            pass
+
+    pytest.fail(f"unknown fixture param {request.param!r}")
 
 
-def test_string_rule(parser: Parser) -> None:
+def test_string_rule(parser: _Parser) -> None:
     pairs = parser.parse("string", "abc")
     assert pairs.dump() == [
         {"rule": "string", "span": {"str": "abc", "start": 0, "end": 3}, "inner": []}
     ]
 
 
-def test_insensitive_rule(parser: Parser) -> None:
+def test_insensitive_rule(parser: _Parser) -> None:
     pairs = parser.parse("insensitive", "aBC")
     assert pairs.dump() == [
         {
@@ -36,7 +64,7 @@ def test_insensitive_rule(parser: Parser) -> None:
     ]
 
 
-def test_range_rule(parser: Parser) -> None:
+def test_range_rule(parser: _Parser) -> None:
     pairs = parser.parse("range", "6")
     assert pairs.dump() == [
         {
@@ -47,7 +75,7 @@ def test_range_rule(parser: Parser) -> None:
     ]
 
 
-def test_ident_rule(parser: Parser) -> None:
+def test_ident_rule(parser: _Parser) -> None:
     pairs = parser.parse("ident", "abc")
     assert pairs.dump() == [
         {
@@ -64,7 +92,7 @@ def test_ident_rule(parser: Parser) -> None:
     ]
 
 
-def test_pos_pred_rule(parser: Parser) -> None:
+def test_pos_pred_rule(parser: _Parser) -> None:
     pairs = parser.parse("pos_pred", "abc")
     assert pairs.dump() == [
         {
@@ -75,7 +103,7 @@ def test_pos_pred_rule(parser: Parser) -> None:
     ]
 
 
-def test_neg_pred_rule(parser: Parser) -> None:
+def test_neg_pred_rule(parser: _Parser) -> None:
     pairs = parser.parse("neg_pred", "")
     assert pairs.dump() == [
         {
@@ -86,7 +114,7 @@ def test_neg_pred_rule(parser: Parser) -> None:
     ]
 
 
-def test_double_neg_pred_rule(parser: Parser) -> None:
+def test_double_neg_pred_rule(parser: _Parser) -> None:
     pairs = parser.parse("double_neg_pred", "abc")
     assert pairs.dump() == [
         {
@@ -97,7 +125,7 @@ def test_double_neg_pred_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_rule(parser: Parser) -> None:
+def test_sequence_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence", "abc   abc")
     assert pairs.dump() == [
         {
@@ -119,7 +147,7 @@ def test_sequence_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_compound_rule(parser: Parser) -> None:
+def test_sequence_compound_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence_compound", "abcabc")
     assert pairs.dump() == [
         {
@@ -141,7 +169,7 @@ def test_sequence_compound_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_atomic_rule(parser: Parser) -> None:
+def test_sequence_atomic_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -152,7 +180,7 @@ def test_sequence_atomic_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_non_atomic_rule(parser: Parser) -> None:
+def test_sequence_non_atomic_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence_non_atomic", "abc   abc")
     assert pairs.dump() == [
         {
@@ -180,12 +208,12 @@ def test_sequence_non_atomic_rule(parser: Parser) -> None:
     ]
 
 
-def test_atomic_space(parser: Parser) -> None:
+def test_atomic_space(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("sequence_atomic", "abc abc")
 
 
-def test_sequence_atomic_compound_rule(parser: Parser) -> None:
+def test_sequence_atomic_compound_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence_atomic_compound", "abcabc")
     assert pairs.dump() == [
         {
@@ -213,7 +241,7 @@ def test_sequence_atomic_compound_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_compound_nested_rule(parser: Parser) -> None:
+def test_sequence_compound_nested_rule(parser: _Parser) -> None:
     pairs = parser.parse("sequence_compound_nested", "abcabc")
     assert pairs.dump() == [
         {
@@ -241,12 +269,12 @@ def test_sequence_compound_nested_rule(parser: Parser) -> None:
     ]
 
 
-def test_sequence_compound_nested_space(parser: Parser) -> None:
+def test_sequence_compound_nested_space(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("sequence_compound_nested", "abc abc")
 
 
-def test_choice_string(parser: Parser) -> None:
+def test_choice_string(parser: _Parser) -> None:
     pairs = parser.parse("choice", "abc")
     assert pairs.dump() == [
         {
@@ -263,7 +291,7 @@ def test_choice_string(parser: Parser) -> None:
     ]
 
 
-def test_choice_range(parser: Parser) -> None:
+def test_choice_range(parser: _Parser) -> None:
     pairs = parser.parse("choice", "0")
     assert pairs.dump() == [
         {
@@ -280,7 +308,7 @@ def test_choice_range(parser: Parser) -> None:
     ]
 
 
-def test_optional_string(parser: Parser) -> None:
+def test_optional_string(parser: _Parser) -> None:
     pairs = parser.parse("optional", "abc")
     assert pairs.dump() == [
         {
@@ -297,21 +325,21 @@ def test_optional_string(parser: Parser) -> None:
     ]
 
 
-def test_optional_empty(parser: Parser) -> None:
+def test_optional_empty(parser: _Parser) -> None:
     pairs = parser.parse("optional", "")
     assert pairs.dump() == [
         {"rule": "optional", "span": {"str": "", "start": 0, "end": 0}, "inner": []}
     ]
 
 
-def test_repeat_empty(parser: Parser) -> None:
+def test_repeat_empty(parser: _Parser) -> None:
     pairs = parser.parse("repeat", "")
     assert pairs.dump() == [
         {"rule": "repeat", "span": {"str": "", "start": 0, "end": 0}, "inner": []}
     ]
 
 
-def test_repeat_strings(parser: Parser) -> None:
+def test_repeat_strings(parser: _Parser) -> None:
     pairs = parser.parse("repeat", "abc   abc")
     assert pairs.dump() == [
         {
@@ -333,7 +361,7 @@ def test_repeat_strings(parser: Parser) -> None:
     ]
 
 
-def test_repeat_atomic_empty(parser: Parser) -> None:
+def test_repeat_atomic_empty(parser: _Parser) -> None:
     pairs = parser.parse("repeat_atomic", "")
     assert pairs.dump() == [
         {
@@ -344,7 +372,7 @@ def test_repeat_atomic_empty(parser: Parser) -> None:
     ]
 
 
-def test_repeat_atomic_strings(parser: Parser) -> None:
+def test_repeat_atomic_strings(parser: _Parser) -> None:
     pairs = parser.parse("repeat_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -357,7 +385,7 @@ def test_repeat_atomic_strings(parser: Parser) -> None:
 
 # NOTE: We differ from Rust pest here.
 # I think `!parses_to` asserts EOF for every test case.
-def test_repeat_atomic_space(parser: Parser) -> None:
+def test_repeat_atomic_space(parser: _Parser) -> None:
     pairs = parser.parse("repeat_atomic", "abc abc")
     # We match the first `abc` then stop at the space.
     assert pairs.dump() == [
@@ -369,12 +397,12 @@ def test_repeat_atomic_space(parser: Parser) -> None:
     ]
 
 
-def test_repeat_once_empty(parser: Parser) -> None:
+def test_repeat_once_empty(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_once", "")
 
 
-def test_repeat_once_strings(parser: Parser) -> None:
+def test_repeat_once_strings(parser: _Parser) -> None:
     pairs = parser.parse("repeat_once", "abc   abc")
     assert pairs.dump() == [
         {
@@ -396,12 +424,12 @@ def test_repeat_once_strings(parser: Parser) -> None:
     ]
 
 
-def test_repeat_once_atomic_empty(parser: Parser) -> None:
+def test_repeat_once_atomic_empty(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_once_atomic", "")
 
 
-def test_repeat_once_atomic_strings(parser: Parser) -> None:
+def test_repeat_once_atomic_strings(parser: _Parser) -> None:
     pairs = parser.parse("repeat_once_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -414,7 +442,7 @@ def test_repeat_once_atomic_strings(parser: Parser) -> None:
 
 # NOTE: We differ from Rust pest here.
 # I think `!parses_to` asserts EOF for every test case.
-def test_repeat_once_atomic_space(parser: Parser) -> None:
+def test_repeat_once_atomic_space(parser: _Parser) -> None:
     pairs = parser.parse("repeat_once_atomic", "abc abc")
     assert pairs.dump() == [
         {
@@ -425,7 +453,7 @@ def test_repeat_once_atomic_space(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_max_twice(parser: Parser) -> None:
+def test_repeat_min_max_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_max", "abc abc")
     assert pairs.dump() == [
         {
@@ -447,7 +475,7 @@ def test_repeat_min_max_twice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_max_thrice(parser: Parser) -> None:
+def test_repeat_min_max_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_max", "abc abc abc")
     assert pairs.dump() == [
         {
@@ -474,7 +502,7 @@ def test_repeat_min_max_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_max_atomic_twice(parser: Parser) -> None:
+def test_repeat_min_max_atomic_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_max_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -485,7 +513,7 @@ def test_repeat_min_max_atomic_twice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_max_atomic_thrice(parser: Parser) -> None:
+def test_repeat_min_max_atomic_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_max_atomic", "abcabcabc")
     assert pairs.dump() == [
         {
@@ -496,12 +524,12 @@ def test_repeat_min_max_atomic_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_max_atomic_space(parser: Parser) -> None:
+def test_repeat_min_max_atomic_space(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_min_max_atomic", "abc abc")
 
 
-def test_repeat_exact(parser: Parser) -> None:
+def test_repeat_exact(parser: _Parser) -> None:
     pairs = parser.parse("repeat_exact", "abc abc")
     assert pairs.dump() == [
         {
@@ -523,12 +551,12 @@ def test_repeat_exact(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_once(parser: Parser) -> None:
+def test_repeat_min_once(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_min", "abc")
 
 
-def test_repeat_min_twice(parser: Parser) -> None:
+def test_repeat_min_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min", "abc abc")
     assert pairs.dump() == [
         {
@@ -550,7 +578,7 @@ def test_repeat_min_twice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_thrice(parser: Parser) -> None:
+def test_repeat_min_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min", "abc abc  abc")
     assert pairs.dump() == [
         {
@@ -577,12 +605,12 @@ def test_repeat_min_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_atomic_once(parser: Parser) -> None:
+def test_repeat_min_atomic_once(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_min_atomic", "abc")
 
 
-def test_repeat_min_atomic_twice(parser: Parser) -> None:
+def test_repeat_min_atomic_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -593,7 +621,7 @@ def test_repeat_min_atomic_twice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_atomic_thrice(parser: Parser) -> None:
+def test_repeat_min_atomic_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_min_atomic", "abcabcabc")
     assert pairs.dump() == [
         {
@@ -604,12 +632,12 @@ def test_repeat_min_atomic_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_min_atomic_space(parser: Parser) -> None:
+def test_repeat_min_atomic_space(parser: _Parser) -> None:
     with pytest.raises(PestParsingError):
         parser.parse("repeat_min_atomic", "abc abc")
 
 
-def test_repeat_max_once(parser: Parser) -> None:
+def test_repeat_max_once(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max", "abc")
     assert pairs.dump() == [
         {
@@ -626,7 +654,7 @@ def test_repeat_max_once(parser: Parser) -> None:
     ]
 
 
-def test_repeat_max_twice(parser: Parser) -> None:
+def test_repeat_max_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max", "abc abc")
     assert pairs.dump() == [
         {
@@ -650,7 +678,7 @@ def test_repeat_max_twice(parser: Parser) -> None:
 
 # NOTE: typo in Rust `repeat_max_thrice`?
 # NOTE: `!parses_to` asserts EOF for every test case. We assert a partial parse.
-def test_repeat_max_thrice(parser: Parser) -> None:
+def test_repeat_max_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max", "abc abc abc")
     assert pairs.dump() == [
         {
@@ -672,7 +700,7 @@ def test_repeat_max_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_max_atomic_once(parser: Parser) -> None:
+def test_repeat_max_atomic_once(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max_atomic", "abc")
     assert pairs.dump() == [
         {
@@ -683,7 +711,7 @@ def test_repeat_max_atomic_once(parser: Parser) -> None:
     ]
 
 
-def test_repeat_max_atomic_twice(parser: Parser) -> None:
+def test_repeat_max_atomic_twice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max_atomic", "abcabc")
     assert pairs.dump() == [
         {
@@ -695,7 +723,7 @@ def test_repeat_max_atomic_twice(parser: Parser) -> None:
 
 
 # NOTE: `!parses_to` asserts EOF for every test case. We assert a partial parse.
-def test_repeat_max_atomic_thrice(parser: Parser) -> None:
+def test_repeat_max_atomic_thrice(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max_atomic", "abcabcabc")
     assert pairs.dump() == [
         {
@@ -706,7 +734,7 @@ def test_repeat_max_atomic_thrice(parser: Parser) -> None:
     ]
 
 
-def test_repeat_max_atomic_space(parser: Parser) -> None:
+def test_repeat_max_atomic_space(parser: _Parser) -> None:
     pairs = parser.parse("repeat_max_atomic", "abc abc")
     # Not end of input
     assert pairs.dump() == [
@@ -718,7 +746,7 @@ def test_repeat_max_atomic_space(parser: Parser) -> None:
     ]
 
 
-def test_repeat_comment(parser: Parser) -> None:
+def test_repeat_comment(parser: _Parser) -> None:
     pairs = parser.parse("repeat_once", "abc$$$ $$$abc")
     assert pairs.dump() == [
         {
@@ -740,7 +768,7 @@ def test_repeat_comment(parser: Parser) -> None:
     ]
 
 
-def test_soi_at_start(parser: Parser) -> None:
+def test_soi_at_start(parser: _Parser) -> None:
     pairs = parser.parse("soi_at_start", "abc")
     assert pairs.dump() == [
         {
@@ -757,7 +785,7 @@ def test_soi_at_start(parser: Parser) -> None:
     ]
 
 
-def test_peek(parser: Parser) -> None:
+def test_peek(parser: _Parser) -> None:
     pairs = parser.parse("peek_", "0111")
     assert pairs.dump() == [
         {
@@ -779,7 +807,7 @@ def test_peek(parser: Parser) -> None:
     ]
 
 
-def test_peek_all(parser: Parser) -> None:
+def test_peek_all(parser: _Parser) -> None:
     pairs = parser.parse("peek_all", "0110")
     assert pairs.dump() == [
         {
@@ -801,7 +829,7 @@ def test_peek_all(parser: Parser) -> None:
     ]
 
 
-def test_peek_slice_23(parser: Parser) -> None:
+def test_peek_slice_23(parser: _Parser) -> None:
     pairs = parser.parse("peek_slice_23", "0123412")
     assert pairs.dump() == [
         {
@@ -838,7 +866,7 @@ def test_peek_slice_23(parser: Parser) -> None:
     ]
 
 
-def test_pop(parser: Parser) -> None:
+def test_pop(parser: _Parser) -> None:
     pairs = parser.parse("pop_", "0110")
     assert pairs.dump() == [
         {
@@ -860,7 +888,7 @@ def test_pop(parser: Parser) -> None:
     ]
 
 
-def test_pop_all(parser: Parser) -> None:
+def test_pop_all(parser: _Parser) -> None:
     pairs = parser.parse("pop_all", "0110")
     assert pairs.dump() == [
         {
@@ -882,7 +910,7 @@ def test_pop_all(parser: Parser) -> None:
     ]
 
 
-def test_pop_fail(parser: Parser) -> None:
+def test_pop_fail(parser: _Parser) -> None:
     pairs = parser.parse("pop_fail", "010")
     assert pairs.dump() == [
         {
@@ -904,7 +932,7 @@ def test_pop_fail(parser: Parser) -> None:
     ]
 
 
-def test_repeat_mutate_stack(parser: Parser) -> None:
+def test_repeat_mutate_stack(parser: _Parser) -> None:
     pairs = parser.parse("repeat_mutate_stack", "a,b,c,cba")
     assert pairs.dump() == [
         {
@@ -915,7 +943,7 @@ def test_repeat_mutate_stack(parser: Parser) -> None:
     ]
 
 
-def test_checkpoint_restore(parser: Parser) -> None:
+def test_checkpoint_restore(parser: _Parser) -> None:
     pairs = parser.parse("checkpoint_restore", "a")
     assert pairs.dump() == [
         {
@@ -932,7 +960,7 @@ def test_checkpoint_restore(parser: Parser) -> None:
     ]
 
 
-def test_ascii_digits(parser: Parser) -> None:
+def test_ascii_digits(parser: _Parser) -> None:
     pairs = parser.parse("ascii_digits", "6")
     assert pairs.dump() == [
         {
@@ -943,7 +971,7 @@ def test_ascii_digits(parser: Parser) -> None:
     ]
 
 
-def test_ascii_nonzero_digits(parser: Parser) -> None:
+def test_ascii_nonzero_digits(parser: _Parser) -> None:
     pairs = parser.parse("ascii_nonzero_digits", "5")
     assert pairs.dump() == [
         {
@@ -954,7 +982,7 @@ def test_ascii_nonzero_digits(parser: Parser) -> None:
     ]
 
 
-def test_ascii_bin_digits(parser: Parser) -> None:
+def test_ascii_bin_digits(parser: _Parser) -> None:
     pairs = parser.parse("ascii_bin_digits", "1")
     assert pairs.dump() == [
         {
@@ -965,7 +993,7 @@ def test_ascii_bin_digits(parser: Parser) -> None:
     ]
 
 
-def test_ascii_oct_digits(parser: Parser) -> None:
+def test_ascii_oct_digits(parser: _Parser) -> None:
     pairs = parser.parse("ascii_oct_digits", "3")
     assert pairs.dump() == [
         {
@@ -976,7 +1004,7 @@ def test_ascii_oct_digits(parser: Parser) -> None:
     ]
 
 
-def test_ascii_hex_digits(parser: Parser) -> None:
+def test_ascii_hex_digits(parser: _Parser) -> None:
     pairs = parser.parse("ascii_hex_digits", "6bC")
     assert pairs.dump() == [
         {
@@ -987,7 +1015,7 @@ def test_ascii_hex_digits(parser: Parser) -> None:
     ]
 
 
-def test_ascii_alpha_lowers(parser: Parser) -> None:
+def test_ascii_alpha_lowers(parser: _Parser) -> None:
     pairs = parser.parse("ascii_alpha_lowers", "a")
     assert pairs.dump() == [
         {
@@ -998,7 +1026,7 @@ def test_ascii_alpha_lowers(parser: Parser) -> None:
     ]
 
 
-def test_ascii_alpha_uppers(parser: Parser) -> None:
+def test_ascii_alpha_uppers(parser: _Parser) -> None:
     pairs = parser.parse("ascii_alpha_uppers", "K")
     assert pairs.dump() == [
         {
@@ -1009,7 +1037,7 @@ def test_ascii_alpha_uppers(parser: Parser) -> None:
     ]
 
 
-def test_ascii_alphas(parser: Parser) -> None:
+def test_ascii_alphas(parser: _Parser) -> None:
     pairs = parser.parse("ascii_alphas", "wF")
     assert pairs.dump() == [
         {
@@ -1020,7 +1048,7 @@ def test_ascii_alphas(parser: Parser) -> None:
     ]
 
 
-def test_ascii_alphanumerics(parser: Parser) -> None:
+def test_ascii_alphanumerics(parser: _Parser) -> None:
     pairs = parser.parse("ascii_alphanumerics", "4jU")
     assert pairs.dump() == [
         {
@@ -1031,7 +1059,7 @@ def test_ascii_alphanumerics(parser: Parser) -> None:
     ]
 
 
-def test_asciis(parser: Parser) -> None:
+def test_asciis(parser: _Parser) -> None:
     pairs = parser.parse("asciis", "x02")
     assert pairs.dump() == [
         {
@@ -1042,7 +1070,7 @@ def test_asciis(parser: Parser) -> None:
     ]
 
 
-def test_newline(parser: Parser) -> None:
+def test_newline(parser: _Parser) -> None:
     pairs = parser.parse("newline", "\n\r\n\r")
     assert pairs.dump() == [
         {
@@ -1054,7 +1082,7 @@ def test_newline(parser: Parser) -> None:
 
 
 # NOTE: Our start and end indexes are in Unicode code points, not bytes.
-def test_unicode(parser: Parser) -> None:
+def test_unicode(parser: _Parser) -> None:
     pairs = parser.parse("unicode", "نامهای")
     assert pairs.dump() == [
         {
@@ -1069,7 +1097,7 @@ def test_unicode(parser: Parser) -> None:
     ]
 
 
-def test_shadow_builtin(parser: Parser) -> None:
+def test_shadow_builtin(parser: _Parser) -> None:
     pairs = parser.parse("SYMBOL", "shadows builtin")
     assert pairs.dump() == [
         {
@@ -1080,7 +1108,7 @@ def test_shadow_builtin(parser: Parser) -> None:
     ]
 
 
-def test_han(parser: Parser) -> None:
+def test_han(parser: _Parser) -> None:
     pairs = parser.parse("han", "你好")
     assert pairs.dump() == [
         {
@@ -1091,7 +1119,7 @@ def test_han(parser: Parser) -> None:
     ]
 
 
-def test_hangul(parser: Parser) -> None:
+def test_hangul(parser: _Parser) -> None:
     pairs = parser.parse("hangul", "여보세요")
     assert pairs.dump() == [
         {
@@ -1102,7 +1130,7 @@ def test_hangul(parser: Parser) -> None:
     ]
 
 
-def test_hiragana(parser: Parser) -> None:
+def test_hiragana(parser: _Parser) -> None:
     pairs = parser.parse("hiragana", "こんにちは")
     assert pairs.dump() == [
         {
@@ -1113,7 +1141,7 @@ def test_hiragana(parser: Parser) -> None:
     ]
 
 
-def test_arabic(parser: Parser) -> None:
+def test_arabic(parser: _Parser) -> None:
     pairs = parser.parse("arabic", "نامهای")
     assert pairs.dump() == [
         {
@@ -1128,7 +1156,7 @@ def test_arabic(parser: Parser) -> None:
     ]
 
 
-def test_emoji(parser: Parser) -> None:
+def test_emoji(parser: _Parser) -> None:
     pairs = parser.parse("emoji", "👶")
     assert pairs.dump() == [
         {

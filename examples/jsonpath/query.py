@@ -4,17 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ._ast import IndexSelector
-from ._ast import NameSelector
-from ._ast import RecursiveDescentSegment
-from .node import JSONPathNode
-from .node import JSONPathNodeList
+from ._ast import DescendantSegment, IndexSelector, NameSelector
+from .node import JSONPathNode, JSONPathNodeList
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from ._ast import Segment
-    from ._types import JSONValue
 
 
 class JSONPathQuery:
@@ -36,7 +32,7 @@ class JSONPathQuery:
 
     def finditer(
         self,
-        value: JSONValue,
+        value: object,
     ) -> Iterable[JSONPathNode]:
         """Generate `JSONPathNode` instances for each match of this query in value.
 
@@ -66,7 +62,7 @@ class JSONPathQuery:
 
     def find(
         self,
-        value: JSONValue,
+        value: object,
     ) -> JSONPathNodeList:
         """Apply this JSONPath expression to JSON-like _value_ and return a node list.
 
@@ -85,7 +81,7 @@ class JSONPathQuery:
 
     apply = find
 
-    def find_one(self, value: JSONValue) -> JSONPathNode | None:
+    def find_one(self, value: object) -> JSONPathNode | None:
         """Return the first node from applying this query to _value_.
 
         Arguments:
@@ -108,7 +104,7 @@ class JSONPathQuery:
     def singular_query(self) -> bool:
         """Return `True` if this JSONPath expression is a singular query."""
         for segment in self.segments:
-            if isinstance(segment, RecursiveDescentSegment):
+            if isinstance(segment, DescendantSegment):
                 return False
 
             if len(segment.selectors) == 1 and isinstance(

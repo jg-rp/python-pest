@@ -1,183 +1,442 @@
-"""A registry of optimization passes for grammar expressions."""
-
 from __future__ import annotations
 
-from collections.abc import Callable
-from collections.abc import Mapping
-from collections.abc import MutableMapping
-from dataclasses import dataclass
-from enum import Enum
-from enum import auto
-from typing import TypeAlias
+from dataclasses import replace
+from itertools import repeat
+from typing import Callable, cast
 
-from pest.grammar import Choice
-from pest.grammar import Repeat
-from pest.grammar import Rule
-from pest.grammar.expressions import OptimizedChoiceRepeat
-from pest.grammar.rule import SILENT
-from pest.grammar.rule import SILENT_ATOMIC
+import regex
 
-from .expression import Expression
-from .optimizers.inliners import inline_builtin
-from .optimizers.inliners import inline_silent_rules
-from .optimizers.skippers import skip
-from .optimizers.squash_choice import squash
-from .optimizers.squash_choice import squash_choice
-from .optimizers.unroller import unroll
-
-OptimizerPass: TypeAlias = Callable[[Expression, Mapping[str, Rule]], Expression]
-OptimizerPassPredicate: TypeAlias = Callable[[Mapping[str, Rule]], bool]
-
-
-class PassDirection(Enum):
-    """Optimizer tree traversal order."""
-
-    PREORDER = auto()
-    POSTORDER = auto()
-
-
-@dataclass
-class OptimizerStep:
-    """An optimizer pass with associated traversal direction.
-
-    Arguments:
-        name: A label for the optimizer step used in the log.
-        func: A callable that implements the optimizer pass.
-        direction: Perform optimization passes from bottom to top (post order)
-            or top to bottom (pre order).
-        fixed_point: If True`, repeat the pass until it fails to perform any
-            optimizations.
-        predicate: If not `None`, the predicate is called with the rules to
-            be optimized as its only argument. The step will be skipped if the
-            predicate returns `False`.
-
-    """
-
-    name: str
-    func: Callable[[Expression, Mapping[str, Rule]], Expression]
-    direction: PassDirection
-    fixed_point: bool = False
-    predicate: OptimizerPassPredicate | None = None
-
-
-DEFAULT_OPTIMIZER_PASSES = [
-    OptimizerStep("unroll", unroll, PassDirection.POSTORDER),
-    OptimizerStep("skip", skip, PassDirection.PREORDER),
-    OptimizerStep("inline built-in", inline_builtin, PassDirection.PREORDER),
-    OptimizerStep("squash_choice", squash_choice, PassDirection.POSTORDER),
-    OptimizerStep("inline silent", inline_silent_rules, PassDirection.POSTORDER),
-]
+from .._modifiers import SILENT
+from ._builtin import BUILTIN_RULES
+from ._nodes import (
+    Any,
+    Choice,
+    CIString,
+    Expression,
+    Group,
+    Ident,
+    NegativePredicate,
+    Optional,
+    PositivePredicate,
+    Push,
+    Range,
+    Regex,
+    Repeat,
+    RepeatExact,
+    RepeatMax,
+    RepeatMin,
+    RepeatMinMax,
+    RepeatOnce,
+    Rule,
+    Sequence_,
+    SkipUntil,
+    String,
+)
 
 
 class Optimizer:
-    """A pest AST optimizer."""
+    def __init__(self, rules: dict[str, Rule], *, debug: bool = False) -> None:
+        self.rules = rules
 
-    def __init__(
-        self,
-        passes: list[OptimizerStep],
-    ):
-        self.passes = passes
-        # TODO: Write to logging.debug instead?
-        self.log: list[str] = []
-
+    @classmethod
     def optimize(
-        self, rules: Mapping[str, Rule], *, debug: bool = False
-    ) -> Mapping[str, Rule]:
-        """Apply optimization passes to all rules."""
-        if debug:
-            self.log.clear()
+        cls, rules: dict[str, Rule], *, debug: bool = False
+    ) -> dict[str, Rule]:
+        return cls(rules, debug=debug).optimize_()
 
-        assert isinstance(rules, dict)
-        self._optimize_skip_rule(rules)
-
-        for step in self.passes:
-            if step.predicate and not step.predicate(rules):
-                continue
-
-            for name, rule in rules.items():
-                # TODO: some passes should only be applied to atomic rules
-                expr = rule.expression
-
-                if step.fixed_point:
-                    expr = self._run_fixed_point(expr, step, rules, name, debug=debug)
-                else:
-                    expr = self._run_once(expr, step, rules, name, debug=debug)
-                rules[name].expression = expr
-
-        return rules
-
-    def _optimize_skip_rule(self, rules: MutableMapping[str, Rule]) -> None:
-        """Combine WHITESPACE and COMMENT into a single SKIP rule."""
-        # NOTE: COMMENT and WHITESPACE are hard coded to always be atomic.
-
-        comment = rules.get("COMMENT")
-        whitespace = rules.get("WHITESPACE")
-
-        if comment and whitespace:
-            # TODO:
-            return
-
-        if comment and comment.modifier & SILENT:
-            rules["SKIP"] = Rule("SKIP", Repeat(comment.expression), SILENT_ATOMIC)
-
-        elif (
-            whitespace
-            and whitespace.modifier & SILENT
-            and isinstance(whitespace.expression, Choice)
-        ):
-            expr = squash(whitespace.expression.expressions, OptimizedChoiceRepeat())
-            if expr:
-                rules["SKIP"] = Rule("SKIP", expr, SILENT_ATOMIC)
-
-    def _run_once(
-        self,
-        expr: Expression,
-        step: OptimizerStep,
-        rules: Mapping[str, Rule],
-        start_rule_name: str,
-        *,
-        debug: bool,
-    ) -> Expression:
-        if step.direction == PassDirection.POSTORDER:
-            return expr.map_bottom_up(
-                lambda e: self._apply(step, e, rules, start_rule_name, debug=debug)
+    def optimize_(self) -> dict[str, Rule]:
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._unroll)
             )
-        return expr.map_top_down(
-            lambda e: self._apply(step, e, rules, start_rule_name, debug=debug)
-        )
 
-    def _run_fixed_point(
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._inline_silent)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_top_down(rule.expr, self._inline_builtin)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_top_down(rule.expr, self._skip_until)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._squash_choice)
+            )
+
+        # for name, rule in self.rules.items():
+        #     self.rules[name] = replace(
+        #         rule, expr=self.map_bottom_up(rule.expr, self._range_regex)
+        #     )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._rep_neg_regex_any)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._redundant_group)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._neg_regex_any)
+            )
+
+        for name, rule in self.rules.items():
+            self.rules[name] = replace(
+                rule, expr=self.map_bottom_up(rule.expr, self._squash_regex_sequence)
+            )
+
+        whitespace = self.rules.get("WHITESPACE")
+        if (
+            whitespace
+            and isinstance(whitespace.expr, Regex)
+            and not whitespace.expr.pattern.pattern.endswith("+")
+        ):
+            whitespace.expr.pattern = regex.compile(
+                f"{whitespace.expr.pattern.pattern}+"
+            )
+
+        # TODO: More squashing of repeat and sequence if no WHITESPACE and COMMENT
+
+        return self.rules
+
+    def _unroll(self, expression: Expression) -> Expression:
+        """Transform Rep{Once,Exact,Min,Max,MinMax} to Seq.
+
+        Example input:
+
+        ```
+        RepeatExact      'a{3}'
+            └── Ident    'a'
+        ```
+
+        After an "unroll" pass we get a sequence.
+
+        ```
+        Sequence         'a ~ a ~ a'
+            ├── Ident    'a'
+            ├── Ident    'a'
+            └── Ident    'a'
+        ```
+        """
+        match expression:
+            case RepeatOnce(expr=inner):
+                if isinstance(inner, Group):
+                    return Sequence_(expressions=[inner.expr, Repeat(expr=inner)])
+                return Sequence_(expressions=[inner, Repeat(expr=inner)])
+
+            case RepeatExact(expr=inner, n=n):
+                return Sequence_(expressions=[inner] * n)
+
+            case RepeatMin(expr=inner, n=n):
+                return Sequence_(expressions=[*repeat(inner, n), Repeat(expr=inner)])
+
+            case RepeatMax(expr=inner, n=n):
+                return Sequence_(expressions=[Optional(expr=inner)] * n)
+
+            case RepeatMinMax(expr=inner, m=m, n=n):
+                return Sequence_(expressions=[inner] * m + [Optional(expr=inner)] * n)
+
+            case _:
+                return expression
+
+    def _skip_until(self, expression: Expression) -> Expression:
+        """Transform Rep-NegPred-Any into a SkipUntil expression.
+
+        Example Input:
+
+        ```
+        Repeat                                '(!("a" | "b") ~ ANY)*'
+            └── Group                         '(!("a" | "b") ~ ANY)'
+                └── Sequence                  '!("a" | "b") ~ ANY'
+                    ├── NegativePredicate     '!("a" | "b")'
+                    │   └── Group             '("a" | "b")'
+                    │       └── Choice        '"a" | "b"'
+                    │           ├── String    '"a"'
+                    │           └── String    '"b"'
+                    └── Any                   'ANY'
+                        └── _Any              'ANY'
+        ```
+
+        After a "skip" pass we get a single, optimized `SkipUntil` expression.
+
+        ```
+        SkipUntil                             '(!("a" | "b") ~ ANY)*'
+        ```
+        """
+        match expression:
+            case Repeat(
+                expr=Group(
+                    expr=Sequence_(
+                        expressions=[
+                            NegativePredicate(expr=inner),
+                            Any() | Ident(name="ANY"),
+                        ]
+                    )
+                )
+            ):
+                if new_expr := self._skip(inner, []):
+                    return new_expr
+
+            case _:
+                pass
+
+        return expression
+
+    def _inline_builtin(self, expression: Expression) -> Expression:
+        """Inline built-in rules."""
+        match expression:
+            case Rule(name=name, modifier=modifier, expr=expr):
+                if name in BUILTIN_RULES and modifier & SILENT:
+                    return expr
+
+            case _:
+                pass
+
+        return expression
+
+    def _inline_silent(self, expression: Expression) -> Expression:
+        """Inline silent rules."""
+        match expression:
+            case Ident(name=name):
+                rule = self.rules[name]
+                if rule.modifier & SILENT:
+                    return rule.expr
+
+            case _:
+                pass
+
+        return expression
+
+    def _squash_choice(self, expression: Expression) -> Expression:
+        if type(expression) is not Choice:
+            return expression
+
+        choices = self._squash(expression.expressions, [])
+
+        if not choices:
+            return expression
+
+        parts: list[str] = []
+
+        for expr in choices:
+            match expr:
+                case String(value=value):
+                    parts.append(regex.escape(value))
+                case CIString(value=value):
+                    parts.append(f"(?i:{regex.escape(value)})")
+                case Range(start=start, stop=stop):
+                    parts.append(f"[{regex.escape(start)}-{regex.escape(stop)}]")
+                case regex.Pattern():
+                    parts.append(expr.pattern)
+
+        return Regex(pattern=regex.compile("(?:" + "|".join(parts) + ")"))
+
+    def _range_regex(self, expression: Expression) -> Expression:
+        match expression:
+            case Range(start=start, stop=stop):
+                return Regex(
+                    pattern=regex.compile(
+                        f"[{regex.escape(start)}-{regex.escape(stop)}]"
+                    )
+                )
+
+            case _:
+                pass
+
+        return expression
+
+    def _rep_neg_regex_any(self, expression: Expression) -> Expression:
+        match expression:
+            case Repeat(
+                expr=Group(
+                    expr=Sequence_(
+                        expressions=[
+                            NegativePredicate(expr=Regex(pattern=pattern))
+                            | NegativePredicate(
+                                expr=Group(expr=Regex(pattern=pattern))
+                            ),
+                            Any() | Ident(name="ANY"),
+                        ]
+                    )
+                )
+            ):
+                return Regex(pattern=regex.compile(rf"(?:(?!{pattern.pattern}).)*"))
+
+            case _:
+                pass
+
+        return expression
+
+    def _neg_regex_any(self, expression: Expression) -> Expression:
+        match expression:
+            case Sequence_(
+                expressions=[
+                    NegativePredicate(expr=Regex(pattern=pattern)),
+                    Any() | Ident(name="ANY"),
+                ]
+            ):
+                return Regex(pattern=regex.compile(rf"(?:(?!{pattern.pattern}).)"))
+
+            case _:
+                pass
+
+        return expression
+
+    def _redundant_group(self, expression: Expression) -> Expression:
+        match expression:
+            case Group(expr=expr, tag=tag):
+                if not tag:
+                    return expr
+
+            case _:
+                pass
+
+        return expression
+
+    def _squash_regex_sequence(self, expression: Expression) -> Expression:
+        match expression:
+            case Sequence_(expressions=expressions) if all(
+                isinstance(e, Regex) for e in expressions
+            ):
+                expressions_ = cast("list[Regex]", expressions)
+                patterns: list[str] = []
+
+                for expr in expressions_:
+                    pattern = expr.pattern.pattern
+                    if pattern.startswith("(?:"):
+                        patterns.append(pattern)
+                    else:
+                        patterns.append(f"(?:{pattern})")
+
+                return Regex(pattern=regex.compile("(?:" + "".join(patterns) + ")"))
+
+            case _:
+                pass
+
+        return expression
+
+    def _skip(self, expression: Expression, subs: list[str]) -> SkipUntil | None:
+        """Recursive helper for the "skip until" optimization."""
+        match expression:
+            case Group(expr=expr):
+                return self._skip(expr, subs)
+
+            case Choice(expressions=expressions):
+                for expr in expressions:
+                    if self._skip(expr, subs):
+                        continue
+                    return None
+                return SkipUntil(subs=subs)
+
+            case SkipUntil():
+                subs.extend(expression.subs)
+                return SkipUntil(subs=subs)
+
+            case String(value=value):
+                subs.append(value)
+                return SkipUntil(subs=subs)
+
+            case Ident(name=name):
+                if rule := self.rules.get(name):
+                    return self._skip(rule.expr, subs)
+
+            case Rule(expr=expr):
+                return self._skip(expr, subs)
+
+            case _:
+                pass
+
+        return None
+
+    def _squash(
         self,
-        expr: Expression,
-        step: OptimizerStep,
-        rules: Mapping[str, Rule],
-        start_rule_name: str,
-        *,
-        debug: bool,
+        expressions: list[Expression],
+        choices: list[String | CIString | Range | regex.Pattern[str]],
+    ) -> list[String | CIString | Range | regex.Pattern[str]] | None:
+        for expr in expressions:
+            match expr:
+                case String() | CIString() | Range():
+                    choices.append(expr)
+
+                case Regex(pattern=pattern):
+                    choices.append(pattern)
+
+                case Choice(expressions=exprs):
+                    self._squash(exprs, choices)
+
+                case _:
+                    return None
+
+        return choices
+
+    def map_bottom_up(
+        self, expression: Expression, func: Callable[[Expression], Expression]
     ) -> Expression:
-        max_iters = 20
-        for _ in range(max_iters):
-            new_expr = self._run_once(expr, step, rules, start_rule_name, debug=debug)
-            if new_expr is expr:  # No change
+        """Apply `func` in a post order tree traversal of `expression`."""
+        match expression:
+            case Sequence_() | Choice():
+                expr: Expression = replace(
+                    expression,
+                    expressions=[
+                        self.map_bottom_up(c, func) for c in expression.expressions
+                    ],
+                )
+            case (
+                Group()
+                | NegativePredicate()
+                | PositivePredicate()
+                | Optional()
+                | Push()
+                | Repeat()
+                | RepeatExact()
+                | RepeatMax()
+                | RepeatMin()
+                | RepeatMinMax()
+                | RepeatOnce()
+                | Rule()
+            ):
+                expr = replace(
+                    expression, expr=self.map_bottom_up(expression.expr, func)
+                )
+            case _:
+                expr = expression
+
+        return func(expr)
+
+    def map_top_down(
+        self, expression: Expression, func: Callable[[Expression], Expression]
+    ) -> Expression:
+        """Apply `func` in a pre order tree traversal of `expression`."""
+        expr = func(expression)
+
+        match expr:
+            case Sequence_() | Choice():
+                return replace(
+                    expr,
+                    expressions=[self.map_top_down(c, func) for c in expr.expressions],
+                )
+            case (
+                Group()
+                | NegativePredicate()
+                | PositivePredicate()
+                | Optional()
+                | Push()
+                | Repeat()
+                | RepeatMax()
+                | RepeatMin()
+                | RepeatMinMax()
+                | RepeatOnce()
+            ):
+                return replace(expr, expr=self.map_top_down(expr.expr, func))
+            case _:
                 return expr
-            expr = new_expr
-        raise RuntimeError(
-            f"optimizer pass {step.name} did not converge after {max_iters} iterations"
-        )
-
-    def _apply(
-        self,
-        step: OptimizerStep,
-        expr: Expression,
-        rules: Mapping[str, Rule],
-        start_rule_name: str,
-        *,
-        debug: bool,
-    ) -> Expression:
-        new_expr = step.func(expr, rules)
-        if debug and new_expr is not expr:
-            self.log.append(f"{step.name}({start_rule_name}): {expr} → {new_expr}")
-        return new_expr
-
-
-DEFAULT_OPTIMIZER = Optimizer(DEFAULT_OPTIMIZER_PASSES)

@@ -1,27 +1,19 @@
-"""Generic Pratt parser base class operating on a pest `Stream` of `Pair`s."""
-
 from __future__ import annotations
 
-from abc import ABC
-from abc import abstractmethod
-from typing import TYPE_CHECKING
-from typing import ClassVar
-from typing import Generic
-from typing import TypeVar
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, ClassVar, Generic, TypeVar
+
+from .pairs import RuleT_co
 
 if TYPE_CHECKING:
-    from pest import Pair
-    from pest import Stream
+    from pest import Pair, Stream
+
 
 ExprT = TypeVar("ExprT")
 
 
-class PrattParser(ABC, Generic[ExprT]):
-    """Generic Pratt parser base class operating on a pest `Stream` of `Pair`s.
-
-    Subclasses define how to construct AST nodes by overriding the four
-    abstract parse_* methods and providing operator-precedence tables.
-    """
+class PrattParser(ABC, Generic[ExprT, RuleT_co]):
+    """Generic Pratt parser base class operating on a :class:`pest.Stream`."""
 
     PREFIX_OPS: ClassVar[dict[str, int]] = {}
     """Mapping of prefix operator rule names to precedence levels."""
@@ -33,38 +25,38 @@ class PrattParser(ABC, Generic[ExprT]):
     """Mapping of infix operator rule names to (precedence, right_associative)."""
 
     LEFT_ASSOC = False
-    """An alias for `False`.
+    """An alias for ``False``.
     
-    Use it as the second item in `INFIX_OPS` values, right_associative, for
+    Use it as the second item in ``INFIX_OPS`` values, right_associative, for
     improved readability.
     """
 
     RIGHT_ASSOC = True
-    """An alias for `True`.
+    """An alias for ``True``.
     
-    Use it as the second item in `INFIX_OPS` values, right_associative, for
+    Use it as the second item in ``INFIX_OPS`` values, right_associative, for
     improved readability.
     """
 
     @abstractmethod
-    def parse_primary(self, pair: Pair) -> ExprT:
+    def parse_primary(self, pair: Pair[RuleT_co]) -> ExprT:
         """Parse a primary expression: literal, variable, or parenthesized."""
 
     @abstractmethod
-    def parse_prefix(self, op: Pair, rhs: ExprT) -> ExprT:
+    def parse_prefix(self, op: Pair[RuleT_co], rhs: ExprT) -> ExprT:
         """Build a node for a prefix operator expression."""
 
     @abstractmethod
-    def parse_postfix(self, lhs: ExprT, op: Pair) -> ExprT:
+    def parse_postfix(self, lhs: ExprT, op: Pair[RuleT_co]) -> ExprT:
         """Build a node for a postfix operator expression."""
 
     @abstractmethod
-    def parse_infix(self, lhs: ExprT, op: Pair, rhs: ExprT) -> ExprT:
+    def parse_infix(self, lhs: ExprT, op: Pair[RuleT_co], rhs: ExprT) -> ExprT:
         """Build a node for an infix operator expression."""
 
-    def parse_expr(self, stream: Stream, min_prec: int = 0) -> ExprT:
-        """Parse an expression from a pest `Stream` using Pratt precedence rules."""
-        token: Pair | None = stream.next()
+    def parse_expr(self, stream: Stream[RuleT_co], min_prec: int = 0) -> ExprT:
+        """Parse an expression from a :class:`pest.Stream` using."""
+        token: Pair[RuleT_co] | None = stream.next()
         if token is None:
             raise SyntaxError("Unexpected end of expression")
 
@@ -78,7 +70,7 @@ class PrattParser(ABC, Generic[ExprT]):
 
         # Handle infix and postfix operators
         while True:
-            next_token: Pair | None = stream.peek()
+            next_token: Pair[RuleT_co] | None = stream.peek()
             if next_token is None:
                 break
 

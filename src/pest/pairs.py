@@ -7,52 +7,57 @@ in a grammar parse tree, as well as utilities for traversing and inspecting the 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from typing import TYPE_CHECKING
-from typing import NamedTuple
-from typing import overload
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Generic, TypeAlias, TypeVar, Union, overload
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from .grammar.rule import Rule
-    from .state import RuleFrame
+    from .codegen._ast import TupleRule
+    from .grammar._nodes import Rule
+
+EitherRule: TypeAlias = Union["Rule", "TupleRule"]
+RuleT_co = TypeVar("RuleT_co", bound=EitherRule, covariant=True)
+
+Token: TypeAlias = Union["Start[RuleT_co]", "End[RuleT_co]"]
+"""Either a start token or end token in a token stream."""
 
 
-class Token:
-    """User-facing token stream element (start or end of a rule).
+@dataclass(slots=True)
+class Start(Generic[RuleT_co]):
+    """A token indicating the start of a rule.
 
-    Arguments:
-        rule: name of the matched rule.
-        pos: start position in Unicode code points.
+    Parameters
+    ----------
+    rule
+        Name of the matched rule.
+    pos
+        Start position in Unicode code points.
     """
 
-    __slots__ = ("rule", "pos")
-
-    def __init__(self, rule: Rule | RuleFrame, pos: int) -> None:
-        self.rule = rule
-        self.pos = pos
+    rule: RuleT_co
+    pos: int
 
 
-class Start(Token):
-    """A token indicating the start of a rule."""
+@dataclass(slots=True, match_args=True)
+class End(Generic[RuleT_co]):
+    """A token indicating the end of a rule.
 
-    __slots__ = ()
+    Parameters
+    ----------
+    rule
+        Name of the matched rule.
+    pos
+        Start position in Unicode code points.
+    """
 
-    def __repr__(self) -> str:
-        return f"Start(rule={self.rule.name!r}, pos={self.pos})"
-
-
-class End(Token):
-    """A token indicating the end of a rule."""
-
-    __slots__ = ()
-
-    def __repr__(self) -> str:
-        return f"End(rule={self.rule.name!r}, pos={self.pos})"
+    rule: RuleT_co
+    pos: int
 
 
-class Span(NamedTuple):
+@dataclass(slots=True, match_args=True)
+class Span:
     """A half-open interval [start, end) into the input string.
 
     Represents a substring of the input, along with its start and end positions.
@@ -64,6 +69,21 @@ class Span(NamedTuple):
 
     def __str__(self) -> str:
         return self.text[self.start : self.end]
+
+    def __iter__(self) -> Iterator[str | int]:
+        return iter((self.text, self.start, self.end))
+
+    def __len__(self) -> int:
+        return 3
+
+    def __getitem__(self, index: int) -> str | int:
+        if index == 0:
+            return self.text
+        if index == 1:
+            return self.start
+        if index == 2:
+            return self.end
+        raise IndexError
 
     def as_str(self) -> str:
         """Return the slice of the source corresponding to this span."""
@@ -92,8 +112,9 @@ class Span(NamedTuple):
         return lines[start_line_number - 1 : end_line_number]
 
 
-class Position(NamedTuple):
-    """A position in a string as a Unicode codepoint offset.
+@dataclass(slots=True, match_args=True)
+class Position:
+    """A position in a string as a Unicode code point offset.
 
     Provides utilities for determining line and column numbers.
     """
@@ -101,12 +122,21 @@ class Position(NamedTuple):
     text: str
     pos: int
 
-    def line_col(self) -> tuple[int, int]:
-        """Return the line and column number of this position.
+    def __iter__(self) -> Iterator[str | int]:
+        return iter((self.text, self.pos))
 
-        Returns:
-            A tuple (line_number, column_number), both 1-based.
-        """
+    def __len__(self) -> int:
+        return 2
+
+    def __getitem__(self, index: int) -> str | int:
+        if index == 0:
+            return self.text
+        if index == 1:
+            return self.pos
+        raise IndexError
+
+    def line_col(self) -> tuple[int, int]:
+        """Return the line and column number of this position."""
         lines = self.text.splitlines(keepends=True)
         cumulative_length = 0
         target_line_index = -1
@@ -133,19 +163,26 @@ class Position(NamedTuple):
         return self.text[line_number - 1]
 
 
-class Pair:
+class Pair(Generic[RuleT_co]):
     """A matching pair of Tokens and everything between them.
 
     Represents a node in the parse tree, corresponding to a matched rule and its
     children.
 
-    Args:
-        input_: The input string.
-        start: Start position in the input.
-        end: End position in the input.
-        rule: The rule or rule frame this pair represents.
-        children: List of child pairs (subrules).
-        tag: Optional tag for this node.
+    Parameters
+    ----------
+    input_
+        The input string.
+    start
+        Start position in `input_`.
+    end
+        End position in `input_`.
+    rule
+        The rule that generated the token pair.
+    children
+        Token pairs matched by sub rules.
+    tag
+        Optional tag for this node.
     """
 
     __slots__ = ("children", "end", "input", "name", "rule", "start", "tag")
@@ -153,20 +190,22 @@ class Pair:
 
     def __init__(
         self,
+        *,
         input_: str,
         start: int,
         end: int,
-        rule: Rule | RuleFrame,
-        children: list[Pair] | None = None,
-        tag: str | None = None,
+        rule: RuleT_co,
+        rule_name: str,
+        children: list[Pair[RuleT_co]],
+        tag: str | None,
     ):
         self.input = input_
-        self.rule = rule
+        self.rule: RuleT_co = rule
         self.start = start
         self.end = end
-        self.children = children or []
+        self.children: list[Pair[RuleT_co]] = children or []
         self.tag = tag
-        self.name = rule.name
+        self.name = rule_name
 
     def __str__(self) -> str:
         return self.input[self.start : self.end]
@@ -178,20 +217,20 @@ class Pair:
         """Return the substring pointed to by this token pair."""
         return str(self)
 
-    def __iter__(self) -> Iterator[Pair]:
+    def __iter__(self) -> Iterator[Pair[RuleT_co]]:
         return iter(self.children)
 
-    def inner(self) -> Pairs:
+    def inner(self) -> Pairs[RuleT_co]:
         """Return inner pairs between this token pair."""
         return Pairs(self.children)
 
-    def stream(self) -> Stream:
+    def stream(self) -> Stream[RuleT_co]:
         """Return inner pairs as a stream."""
         return Pairs(self.children).stream()
 
-    def tokens(self) -> Iterator[Token]:
+    def tokens(self) -> Iterator[Token[RuleT_co]]:
         """Yield start and end tokens for this pair and any children in between."""
-        yield Start(self.rule, self.start)
+        yield Start[RuleT_co](self.rule, self.start)
         for child in self.children:
             yield from child.tokens()
         yield End(self.rule, self.end)
@@ -203,7 +242,7 @@ class Pair:
     def dump(self) -> dict[str, object]:
         """Return a pest-debug-like JSON structure representing this pair."""
         d: dict[str, object] = {
-            "rule": self.rule.name,
+            "rule": self.name,
             "span": {
                 "str": self.input[self.start : self.end],
                 "start": self.start,
@@ -258,41 +297,45 @@ class Pair:
         return [str(c) for c in self.children]
 
 
-class Pairs(Sequence[Pair]):
+class Pairs(Sequence[Pair[RuleT_co]]):
     """A sequence of token pairs.
 
     Provides sequence and utility methods for working with lists of Pair objects.
 
-    Args:
-        pairs: List of Pair objects.
+    Parameters
+    ----------
+    pairs
+        List of :class:`pest.Pair` instances.
     """
 
     __slots__ = ("_pairs",)
 
-    def __init__(self, pairs: list[Pair]):
-        self._pairs = pairs
+    def __init__(self, pairs: list[Pair[RuleT_co]]):
+        self._pairs: list[Pair[RuleT_co]] = pairs
 
-    def __iter__(self) -> Iterator[Pair]:
+    def __iter__(self) -> Iterator[Pair[RuleT_co]]:
         yield from self._pairs
 
     def __len__(self) -> int:
         return len(self._pairs)
 
     @overload
-    def __getitem__(self, index: int) -> Pair: ...
+    def __getitem__(self, index: int) -> Pair[RuleT_co]: ...
 
     @overload
-    def __getitem__(self, index: slice) -> Sequence[Pair]: ...
+    def __getitem__(self, index: slice) -> Sequence[Pair[RuleT_co]]: ...
 
-    def __getitem__(self, index: int | slice) -> Pair | Sequence[Pair]:
+    def __getitem__(
+        self, index: int | slice
+    ) -> Pair[RuleT_co] | Sequence[Pair[RuleT_co]]:
         return self._pairs[index]
 
-    def tokens(self) -> Iterator[Token]:
+    def tokens(self) -> Iterator[Token[RuleT_co]]:
         """Yield start and end tokens for each pair in the sequence."""
         for pair in self._pairs:
             yield from pair.tokens()
 
-    def stream(self) -> Stream:
+    def stream(self) -> Stream[RuleT_co]:
         """Return pairs as a stream that can be stepped through."""
         return Stream(self._pairs)
 
@@ -303,20 +346,19 @@ class Pairs(Sequence[Pair]):
     def dumps(self, *, compact: bool = True) -> str:
         """Return a JSON formatted string representation of this node.
 
-        Args:
-            compact: If True, returns a compact string; otherwise, pretty-prints JSON.
-
-        Returns:
-            A string representation of the pairs.
+        Parameters
+        ----------
+        compact
+            If True, returns a compact string; otherwise, pretty-prints JSON.
         """
         if compact:
             return "\n".join(pair.dumps() for pair in self._pairs)
         return json.dumps(self.dump(), indent=2, sort_keys=False)
 
-    def flatten(self) -> Iterator[Pair]:
+    def flatten(self) -> Iterator[Pair[RuleT_co]]:
         """Generate a flat iterator over all pairs and their descendants."""
 
-        def _flatten(pair: Pair) -> Iterator[Pair]:
+        def _flatten(pair: Pair[RuleT_co]) -> Iterator[Pair[RuleT_co]]:
             yield pair
             for child in pair.children:
                 yield from _flatten(child)
@@ -324,41 +366,35 @@ class Pairs(Sequence[Pair]):
         for pair in self._pairs:
             yield from _flatten(pair)
 
-    def first(self) -> Pair:
-        """Return the single root pair.
-
-        Returns:
-            The first Pair in the sequence.
-        """
+    def first(self) -> Pair[RuleT_co]:
+        """Return the single root pair."""
         return self[0]
 
-    def find_first_tagged(self, label: str) -> Pair | None:
+    def find_first_tagged(self, label: str) -> Pair[RuleT_co] | None:
         """Finds the first pair that has its node tagged with `label`.
 
-        Args:
-            label: The tag to search for.
-
-        Returns:
-            The first Pair with the given tag, or None if not found.
+        Parameters
+        ----------
+        label
+            The tag to search for.
         """
         for pair in self.flatten():
             if pair.tag == label:
                 return pair
         return None
 
-    def find_tagged(self, label: str) -> Iterator[Pair]:
+    def find_tagged(self, label: str) -> Iterator[Pair[RuleT_co]]:
         """Iterate over pairs tagged with `label`.
 
-        Args:
-            label: The tag to search for.
-
-        Returns:
-            An iterator over all Pairs with the given tag.
+        Parameters
+        ----------
+        label
+            The tag to search for.
         """
         return (p for p in self.flatten() if p.tag == label)
 
 
-class Stream:
+class Stream(Generic[RuleT_co]):
     """Step through pairs of tokens.
 
     Provides a simple interface for sequential access to a list of Pair objects.
@@ -366,16 +402,12 @@ class Stream:
 
     __slots__ = ("pos", "pairs")
 
-    def __init__(self, pairs: list[Pair]):
+    def __init__(self, pairs: list[Pair[RuleT_co]]):
         self.pos = 0
-        self.pairs = pairs
+        self.pairs: list[Pair[RuleT_co]] = pairs
 
-    def next(self) -> Pair | None:
-        """Return the next pair and advance the stream.
-
-        Returns:
-            The next Pair, or None if at the end of the stream.
-        """
+    def next(self) -> Pair[RuleT_co] | None:
+        """Return the next pair and advance the stream."""
         if self.pos < len(self.pairs):
             pair = self.pairs[self.pos]
             self.pos += 1
@@ -387,12 +419,8 @@ class Stream:
         if self.pos > 0:
             self.pos -= 1
 
-    def peek(self) -> Pair | None:
-        """Return the next pair without advancing the stream.
-
-        Returns:
-            The next Pair, or None if at the end of the stream.
-        """
+    def peek(self) -> Pair[RuleT_co] | None:
+        """Return the next pair without advancing the stream."""
         if self.pos < len(self.pairs):
             return self.pairs[self.pos]
         return None
