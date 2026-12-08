@@ -1,6 +1,6 @@
 # Python Pest Change Log
 
-## Version 0.2.0 (unreleased)
+## Version 0.2.0
 
 Python Pest internals have undergone some significant refactoring for improved performance and possible future inclusion of a C extension. As a result of this refactoring, this release includes some breaking API changes.
 
