@@ -281,7 +281,8 @@ class _Interpreter:
 
         else:
             matched = self.jump[expr[0]](expr, children)
-            self.rule_stack.pop()
+
+        self.rule_stack.pop()
 
         if not matched:
             return False
@@ -309,10 +310,10 @@ class _Interpreter:
         pairs.append(
             Pair[TupleRule](
                 input_=self.source,
-                rule=expression,
-                rule_name=expression[1],
                 start=start,
                 end=self.pos,
+                rule=expression,
+                rule_name=expression[1],
                 children=children,
                 tag=self.tags.pop() if self.tags else None,
             )

@@ -1,5 +1,4 @@
 import pytest
-
 from pest import Parser
 
 GRAMMAR = """\

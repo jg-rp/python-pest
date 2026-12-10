@@ -13,9 +13,10 @@ import pytest
 
 sys.path.append(os.getcwd())
 
+from pest import Parser
+
 from examples.jsonpath.exceptions import JSONPathError
 from examples.jsonpath.jsonpath import JSONPathParser
-from pest import Parser
 
 
 @dataclass

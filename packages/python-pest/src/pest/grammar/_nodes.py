@@ -723,10 +723,10 @@ class Rule:
         pairs.append(
             Pair(
                 input_=state.source,
-                rule=self,
-                rule_name=self.name,
                 start=start,
                 end=state.pos,
+                rule=self,
+                rule_name=self.name,
                 children=children,
                 tag=state.tags.pop() if state.tags else None,
             )

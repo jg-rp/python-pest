@@ -6,7 +6,6 @@ See LICENSE_PEST.txt
 """
 
 import pytest
-
 from pest import Parser
 
 

@@ -1,7 +1,9 @@
-.PHONY: install test lint format typing check clean docs-build docs-deploy
+.PHONY: all build test lint format typing check clean docs-build docs-deploy
 
-install:
-	uv sync
+all: build
+
+build:
+	uv sync --reinstall-package pest-speedups
 
 test:
 	uv run pytest

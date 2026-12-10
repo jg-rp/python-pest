@@ -190,7 +190,6 @@ class Pair(Generic[RuleT_co]):
 
     def __init__(
         self,
-        *,
         input_: str,
         start: int,
         end: int,

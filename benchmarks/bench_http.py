@@ -10,8 +10,8 @@ with open("benchmarks/requests.http", encoding="ascii") as fd:
     data = fd.read()
 
 
-PARSER = Parser.from_grammar(grammar)
-OPTIMIZED = Parser.from_grammar(grammar, optimize=True)
+PARSER = Parser.from_grammar(grammar, optimizer=None)
+OPTIMIZED = Parser.from_grammar(grammar)
 
 INTERPRETER = Interpreter(tuple_rules(PARSER.rules))
 OPTIMIZED_INTERPRETER = Interpreter(tuple_rules(OPTIMIZED.rules))

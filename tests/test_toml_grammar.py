@@ -1,7 +1,6 @@
 from typing import Protocol
 
 import pytest
-
 from pest import EitherRule, Interpreter, Pairs, Parser
 from pest._generate import tuple_rules
 

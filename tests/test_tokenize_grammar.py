@@ -2,7 +2,6 @@ import dataclasses
 import operator
 
 import pytest
-
 from pest.grammar import _lexer
 from pest.grammar._tokens import *
 from pest.grammar._tokens import token_value

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from functools import partial
 
 import pytest
+from pest import Parser, PestParsingError
 
 from examples.calculator_prec_climber import (
     GRAMMAR,
@@ -15,7 +16,6 @@ from examples.calculator_prec_climber import (
 from examples.calculator_prec_climber import (
     parse as parse_,
 )
-from pest import Parser, PestParsingError
 
 
 @pytest.fixture(scope="module", params=["optimized", "unoptimized"])

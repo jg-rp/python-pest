@@ -1,5 +1,4 @@
 import pytest
-
 from pest._stack import Stack
 
 # Many of these tests are translated from the Rust implementation.

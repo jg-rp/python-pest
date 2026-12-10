@@ -8,8 +8,8 @@ with open("tests/grammars/toml.pest", encoding="utf-8") as fd:
 with open("tests/examples/example.toml", encoding="utf-8") as fd:
     data = fd.read()
 
-unoptimized_toml_parser = Parser.from_grammar(grammar, optimize=False)
-optimized_toml_parser = Parser.from_grammar(grammar, optimize=True)
+unoptimized_toml_parser = Parser.from_grammar(grammar, optimizer=None)
+optimized_toml_parser = Parser.from_grammar(grammar)
 
 
 def run_optimized() -> None:
