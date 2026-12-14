@@ -3,108 +3,120 @@
 static int push_state(PEST_Interpreter *i, PEST_State state);
 static PEST_State pop_state(PEST_Interpreter *i);
 
+/// @brief Push pos onto the position history stack.
+/// @return -1 on error with an exception set.
 static int push_pos(PEST_Interpreter *i, Py_ssize_t pos);
+
+/// @brief Pop a position off the position history stack.
+/// @return The popped position, or -1 on error with an exception set.
 static int pop_pos(PEST_Interpreter *i);
+
+static int checkpoint(PEST_Interpreter *i);
+static int ok(PEST_Interpreter *i);
+static int restore(PEST_Interpreter *i);
 
 static PEST_Modifier get_modifier(PyObject *rule);
 static PEST_Modifier get_effective_modifier(PEST_Interpreter *i,
                                             PyObject *expr);
 
+/// @brief Lookup expr kind in the parse table and call its parse function.
+/// @return 1 if expr matched, 0 if expr did not match, -1 on error with an
+/// exception set.
 static int parse_expr(PEST_Interpreter *i, PyObject *expr,
-                      PyObject *pairs_out);
+                      PyObject *out_pairs);
 
 static int parse_any_expr(PEST_Interpreter *i, PyObject *expr,
-                          PyObject *pairs_out);
+                          PyObject *out_pairs);
 
 static int parse_choice_expr(PEST_Interpreter *i, PyObject *expr,
-                             PyObject *pairs_out);
+                             PyObject *out_pairs);
 
 static int parse_ci_string_expr(PEST_Interpreter *i, PyObject *expr,
-                                PyObject *pairs_out);
+                                PyObject *out_pairs);
 
 static int parse_drop_expr(PEST_Interpreter *i, PyObject *expr,
-                           PyObject *pairs_out);
+                           PyObject *out_pairs);
 
 static int parse_eoi_expr(PEST_Interpreter *i, PyObject *expr,
-                          PyObject *pairs_out);
+                          PyObject *out_pairs);
 
 static int parse_group_expr(PEST_Interpreter *i, PyObject *expr,
-                            PyObject *pairs_out);
+                            PyObject *out_pairs);
 
 static int parse_ident_expr(PEST_Interpreter *i, PyObject *expr,
-                            PyObject *pairs_out);
+                            PyObject *out_pairs);
 
 static int parse_negative_predicate_expr(PEST_Interpreter *i, PyObject *expr,
-                                         PyObject *pairs_out);
+                                         PyObject *out_pairs);
 
 static int parse_optional_expr(PEST_Interpreter *i, PyObject *expr,
-                               PyObject *pairs_out);
+                               PyObject *out_pairs);
 
 static int parse_peek_all_expr(PEST_Interpreter *i, PyObject *expr,
-                               PyObject *pairs_out);
+                               PyObject *out_pairs);
 
 static int parse_peek_slice_expr(PEST_Interpreter *i, PyObject *expr,
-                                 PyObject *pairs_out);
+                                 PyObject *out_pairs);
 
 static int parse_peek_expr(PEST_Interpreter *i, PyObject *expr,
-                           PyObject *pairs_out);
+                           PyObject *out_pairs);
 
 static int parse_pop_all_expr(PEST_Interpreter *i, PyObject *expr,
-                              PyObject *pairs_out);
+                              PyObject *out_pairs);
 
 static int parse_pop_expr(PEST_Interpreter *i, PyObject *expr,
-                          PyObject *pairs_out);
+                          PyObject *out_pairs);
 
 static int parse_positive_predicate_expr(PEST_Interpreter *i, PyObject *expr,
-                                         PyObject *pairs_out);
+                                         PyObject *out_pairs);
 
 static int parse_push_literal_expr(PEST_Interpreter *i, PyObject *expr,
-                                   PyObject *pairs_out);
+                                   PyObject *out_pairs);
 
 static int parse_push_expr(PEST_Interpreter *i, PyObject *expr,
-                           PyObject *pairs_out);
+                           PyObject *out_pairs);
 
 static int parse_range_expr(PEST_Interpreter *i, PyObject *expr,
-                            PyObject *pairs_out);
+                            PyObject *out_pairs);
 
 static int parse_regex_expr(PEST_Interpreter *i, PyObject *expr,
-                            PyObject *pairs_out);
+                            PyObject *out_pairs);
 
 static int parse_repeat_exact_expr(PEST_Interpreter *i, PyObject *expr,
-                                   PyObject *pairs_out);
+                                   PyObject *out_pairs);
 
 static int parse_repeat_max_expr(PEST_Interpreter *i, PyObject *expr,
-                                 PyObject *pairs_out);
+                                 PyObject *out_pairs);
 
 static int parse_repeat_min_max_expr(PEST_Interpreter *i, PyObject *expr,
-                                     PyObject *pairs_out);
+                                     PyObject *out_pairs);
 
 static int parse_repeat_min_expr(PEST_Interpreter *i, PyObject *expr,
-                                 PyObject *pairs_out);
+                                 PyObject *out_pairs);
 
 static int parse_repeat_once_expr(PEST_Interpreter *i, PyObject *expr,
-                                  PyObject *pairs_out);
+                                  PyObject *out_pairs);
 
 static int parse_repeat_expr(PEST_Interpreter *i, PyObject *expr,
-                             PyObject *pairs_out);
+                             PyObject *out_pairs);
 
 static int parse_sequence_expr(PEST_Interpreter *i, PyObject *expr,
-                               PyObject *pairs_out);
+                               PyObject *out_pairs);
 
 static int parse_skip_until_expr(PEST_Interpreter *i, PyObject *expr,
-                                 PyObject *pairs_out);
+                                 PyObject *out_pairs);
 
 static int parse_soi_expr(PEST_Interpreter *i, PyObject *expr,
-                          PyObject *pairs_out);
+                          PyObject *out_pairs);
 
 static int parse_string_expr(PEST_Interpreter *i, PyObject *expr,
-                             PyObject *pairs_out);
+                             PyObject *out_pairs);
 
 static int parse_rule_expr(PEST_Interpreter *i, PyObject *expr,
-                           PyObject *pairs_out);
+                           PyObject *out_pairs);
 
 typedef int (*ParseFn)(PEST_Interpreter *i, PyObject *expr,
-                       PyObject *pairs_out);
+                       PyObject *out_pairs);
 
 static ParseFn parse_table[] = {
     [PEST_ANY] = parse_any_expr,
@@ -139,7 +151,8 @@ static ParseFn parse_table[] = {
     [PEST_TUPLE_RULE] = parse_rule_expr,
 };
 
-PEST_Interpreter *PEST_Interpreter_new(PyObject *rules, PyObject *text,
+PEST_Interpreter *PEST_Interpreter_new(PEST_module_state *module_state,
+                                       PyObject *rules, PyObject *text,
                                        Py_ssize_t start_pos, PyObject *pair)
 {
     Py_ssize_t length = PyUnicode_GetLength(text);
@@ -158,6 +171,8 @@ PEST_Interpreter *PEST_Interpreter_new(PyObject *rules, PyObject *text,
     Py_INCREF(rules);
     Py_INCREF(text);
     Py_INCREF(pair);
+
+    interpreter->module_state = module_state;
 
     interpreter->rules = rules;
     interpreter->pair = pair;
@@ -222,17 +237,7 @@ int PEST_Interpreter_parse_rule(PEST_Interpreter *i, PyObject *rule,
         return -1;
     }
 
-    PyObject *modifier_obj = PyTuple_GetItem(rule, 3);
-    if (!modifier_obj)
-    {
-        return -1;
-    }
-
-    size_t modifier = PyLong_AsSize_t(modifier_obj);
-    if (PyErr_Occurred())
-    {
-        return -1;
-    }
+    PEST_Modifier modifier = get_modifier(rule);
 
     children = PyList_New(0);
     if (!children)
@@ -312,7 +317,7 @@ int PEST_Interpreter_parse_rule(PEST_Interpreter *i, PyObject *rule,
         goto cleanup;
     }
 
-    if (PyList_Append(out_pairs, pair) == -1)
+    if (PyList_Append(out_pairs, pair) < 0)
     {
         result = -1;
     }
@@ -324,7 +329,7 @@ cleanup:
     return result;
 }
 
-static int parse_expr(PEST_Interpreter *i, PyObject *expr, PyObject *pairs_out)
+static int parse_expr(PEST_Interpreter *i, PyObject *expr, PyObject *out_pairs)
 {
     PyObject *kind_obj = PyTuple_GetItem(expr, 0);
     if (!kind_obj)
@@ -346,7 +351,9 @@ static int parse_expr(PEST_Interpreter *i, PyObject *expr, PyObject *pairs_out)
         return -1;
     }
 
-    return fn(i, expr, pairs_out);
+    // TODO: recursion depth tracking
+
+    return fn(i, expr, out_pairs);
 }
 
 static PEST_Modifier get_effective_modifier(PEST_Interpreter *i,
@@ -390,6 +397,70 @@ static PEST_Modifier get_effective_modifier(PEST_Interpreter *i,
     }
 }
 
+static int push_pos(PEST_Interpreter *i, Py_ssize_t pos)
+{
+    if (i->pos_top >= i->pos_capacity)
+    {
+        Py_ssize_t new_size = i->pos_capacity ? i->pos_capacity * 2 : 8;
+        Py_ssize_t *new_stack = NULL;
+
+        if (!i->pos_stack)
+        {
+            new_stack = PyMem_Malloc(sizeof(Py_ssize_t) * new_size);
+        }
+        else
+        {
+            new_stack =
+                PyMem_Realloc(i->pos_stack, sizeof(Py_ssize_t) * new_size);
+        }
+
+        if (!new_stack)
+        {
+            PyErr_NoMemory();
+            return -1;
+        }
+
+        i->pos_stack = new_stack;
+        i->pos_capacity = new_size;
+    }
+
+    i->pos_stack[i->pos_top++] = pos;
+    return 0;
+}
+
+static int pop_pos(PEST_Interpreter *i)
+{
+    if (!i->pos_top)
+    {
+        PyErr_SetString(PyExc_RuntimeError, "pop from empty position stack");
+        return -1;
+    }
+
+    return i->pos_stack[--i->pos_top];
+}
+
+static int checkpoint(PEST_Interpreter *i)
+{
+    return push_pos(i, i->pos);
+}
+
+static int ok(PEST_Interpreter *i)
+{
+    return pop_pos(i);
+}
+
+static int restore(PEST_Interpreter *i)
+{
+    Py_ssize_t new_pos = pop_pos(i);
+    if (new_pos < 0)
+    {
+        return -1;
+    }
+
+    i->pos = new_pos;
+    return 1;
+}
+
 static PEST_Modifier get_modifier(PyObject *rule)
 {
     PyObject *modifier_obj = PyTuple_GetItem(rule, 3);
@@ -405,4 +476,232 @@ static PEST_Modifier get_modifier(PyObject *rule)
     }
 
     return modifier;
+}
+
+static int parse_any_expr(PEST_Interpreter *i, PyObject *expr,
+                          PyObject *out_pairs)
+{
+    if (i->pos < i->length)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
+static int parse_choice_expr(PEST_Interpreter *i, PyObject *expr,
+                             PyObject *out_pairs)
+{
+    PyObject *choices = PyTuple_GetItem(expr, 1);
+    if (!choices)
+    {
+        return -1;
+    }
+
+    Py_ssize_t n_choices = PyTuple_Size(choices);
+    if (!n_choices)
+    {
+        return -1;
+    }
+
+    PyObject *children = PyList_New(0);
+    if (!children)
+    {
+        return -1;
+    }
+
+    PyObject *choice;
+    int result = -1;
+
+    for (Py_ssize_t i = 0; i <= n_choices; i++)
+    {
+        choice = PyTuple_GetItem(choices, i);
+        if (!choice)
+        {
+            goto cleanup;
+        }
+
+        if (checkpoint(i) < 0)
+        {
+            goto cleanup;
+        }
+
+        int matched = parse_expr(i, choice, children);
+        if (matched < 0)
+        {
+            goto cleanup;
+        }
+
+        if (matched == 1)
+        {
+            if (ok(i) < 0)
+            {
+                goto cleanup;
+            }
+
+            // Extend out_pairs with children.
+            if (PyList_SetSlice(out_pairs, PY_SSIZE_T_MAX, PY_SSIZE_T_MAX,
+                                children) == -1)
+            {
+                goto cleanup;
+            }
+
+            result = 1;
+            goto cleanup;
+        }
+
+        if (restore(i) < 0)
+        {
+            goto cleanup;
+        }
+
+        // Clear children.
+        if (PyList_SetSlice(children, 0, PY_SSIZE_T_MAX, NULL) == -1)
+        {
+            goto cleanup;
+        }
+    }
+
+    result = 0;
+
+cleanup:
+    Py_XDECREF(children);
+    return result;
+}
+
+static int parse_ci_string_expr(PEST_Interpreter *i, PyObject *expr,
+                                PyObject *out_pairs)
+{
+    PyObject *value = PyTuple_GetItem(expr, 1);
+    if (!value)
+    {
+        return -1;
+    }
+
+    int matched = PEST_unicode_istartswith(i->text, value, i->pos,
+                                           i->module_state->str_casefold);
+
+    if (matched == -1)
+    {
+        return -1;
+    }
+
+    Py_ssize_t length = PyUnicode_GetLength(value);
+    if (length < 0)
+    {
+        return -1;
+    }
+
+    if (matched == 0)
+    {
+        return 0;
+    }
+
+    i->pos += length;
+    return 1;
+}
+
+static int parse_drop_expr(PEST_Interpreter *i, PyObject *expr,
+                           PyObject *out_pairs)
+{
+    // TODO: user stack
+    PYPEST_TODO_I();
+}
+
+static int parse_eoi_expr(PEST_Interpreter *i, PyObject *expr,
+                          PyObject *out_pairs)
+{
+    return i->pos >= i->length;
+}
+
+static int parse_group_expr(PEST_Interpreter *i, PyObject *expr,
+                            PyObject *out_pairs)
+{
+    PyObject *ex = PyTuple_GetItem(expr, 2);
+    if (!ex)
+    {
+        return -1;
+    }
+
+    // TODO: with tag
+
+    return parse_expr(i, ex, out_pairs);
+}
+
+static int parse_ident_expr(PEST_Interpreter *i, PyObject *expr,
+                            PyObject *out_pairs)
+{
+    PyObject *name = PyTuple_GetItem(expr, 2);
+    if (!name)
+    {
+        return -1;
+    }
+
+    // TODO: with tag
+
+    PyObject *rule = PyDict_GetItem(i->rules, name);
+    if (rule == NULL)
+    {
+        PyErr_SetString(PyExc_RuntimeError, "unknown rule");
+        return -1;
+    }
+
+    return parse_expr(i, rule, out_pairs);
+}
+
+static int parse_negative_predicate_expr(PEST_Interpreter *i, PyObject *expr,
+                                         PyObject *out_pairs)
+{
+    PyObject *ex = PyTuple_GetItem(expr, 2);
+    if (!ex)
+    {
+        return -1;
+    }
+
+    if (checkpoint(i) < 0)
+    {
+        return -1;
+    }
+
+    PyObject *children = PyList_New(0);
+    if (!children)
+    {
+        return -1;
+    }
+
+    int result = -1;
+
+    i->neg_pred_depth += 1;
+    int matched = parse_expr(i, ex, children);
+    i->neg_pred_depth -= 1;
+
+    if (restore(i) < 0)
+    {
+        goto cleanup;
+    }
+
+    if (matched < 0)
+    {
+        goto cleanup;
+    }
+
+    if (matched == 0)
+    {
+        result = 1;
+    }
+    else
+    {
+        // TODO: record failure
+        result = 0;
+    }
+
+cleanup:
+    Py_XDECREF(children);
+    return result;
+}
+
+static int parse_optional_expr(PEST_Interpreter *i, PyObject *expr,
+                               PyObject *out_pairs)
+{
+    // TODO:
 }

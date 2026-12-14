@@ -1,5 +1,5 @@
-#ifndef NT_COMMON_H
-#define NT_COMMON_H
+#ifndef PEST_COMMON_H
+#define PEST_COMMON_H
 
 #include <Python.h>
 #include <stdbool.h>
@@ -41,5 +41,14 @@
             Py_DECREF(_repr);                                                 \
         }                                                                     \
     } while (0)
+
+/// @brief Equivalent to Python's s.startswith(t, i).
+/// @return 1 on match, 0 on mismatch, -1 on error with Python exception set.
+int PEST_unicode_startswith(PyObject *s, PyObject *t, Py_ssize_t i);
+
+/// @brief Case-insensitive equivalent to Python's s.startswith(t, i).
+/// @return 1 on match, 0 on mismatch, -1 on error with Python exception set.
+int PEST_unicode_istartswith(PyObject *s, PyObject *t, Py_ssize_t i,
+                             PyObject *casefold_name);
 
 #endif

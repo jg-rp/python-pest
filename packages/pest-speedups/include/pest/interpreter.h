@@ -2,6 +2,7 @@
 #define PEST_Interpreter_H
 
 #include "pest/common.h"
+#include "pest/module.h"
 
 typedef enum PEST_State
 {
@@ -47,6 +48,8 @@ typedef enum PEST_Modifier
 
 typedef struct PEST_Interpreter
 {
+    PEST_module_state *module_state;
+
     PyObject *rules; // dict[str, TupleRule]
     PyObject *pair;  // type[Pair]
 
@@ -68,7 +71,8 @@ typedef struct PEST_Interpreter
 
 /// @brief Allocate and initialize a new PEST_Interpreter.
 /// @return The new interpreter, or NULL of failure with an exception set.
-PEST_Interpreter *PEST_Interpreter_new(PyObject *rules, PyObject *text,
+PEST_Interpreter *PEST_Interpreter_new(PEST_module_state *module_state,
+                                       PyObject *rules, PyObject *text,
                                        Py_ssize_t start_pos, PyObject *pair);
 
 void PEST_Interpreter_free(PEST_Interpreter *i);
